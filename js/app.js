@@ -1,0 +1,220 @@
+'use strict';
+/*
+ * Rdzeń aplikacji: router (#/dzien, #/dzien/2026-12-24, #/listy, #/listy/<id>),
+ * delegowanie zdarzeń do aktywnego widoku, arkusze (okna), powiadomienia i PWA.
+ *
+ * Kontrakt widoku: { render(args) → HTML, action(name, el, e)?, submit(name, form)?, swipe(dir)?, key(e)? }
+ */
+const App = (() => {
+  const VIEWS = { dzien: DayView, listy: ListsView };
+  const $view = document.getElementById('view');
+  const $sheet = document.getElementById('sheet');
+  const $toast = document.getElementById('toast');
+  const $import = document.getElementById('importFile');
+
+  let route = { name: 'dzien', args: [] };
+  let lastHash = null;
+
+  function parseRoute() {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+    return VIEWS[parts[0]] ? { name: parts[0], args: parts.slice(1) } : { name: 'dzien', args: [] };
+  }
+
+  /** Przerysowuje aktywny widok, zachowując wpisywany tekst i fokus. */
+  function render() {
+    route = parseRoute();
+    const focusId = $view.contains(document.activeElement) ? document.activeElement.id : '';
+    const drafts = {};
+    $view.querySelectorAll('input[id], textarea[id]').forEach(el => { if (el.value) drafts[el.id] = el.value; });
+
+    $view.innerHTML = VIEWS[route.name].render(route.args);
+    $view.dataset.view = route.name;
+
+    for (const [id, value] of Object.entries(drafts)) {
+      const el = document.getElementById(id);
+      if (el && $view.contains(el)) el.value = value;
+    }
+    if (focusId) document.getElementById(focusId)?.focus({ preventScroll: true });
+
+    document.querySelectorAll('.tabbar a').forEach(a => {
+      if (a.dataset.tab === route.name) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    if (location.hash !== lastHash) {
+      if (lastHash !== null) window.scrollTo(0, 0);
+      lastHash = location.hash;
+    }
+  }
+
+  function navigate(hash, { replace = false } = {}) {
+    if (replace) { history.replaceState(null, '', hash); render(); }
+    else if (location.hash === hash) render();
+    else location.hash = hash;
+  }
+
+  /* ---------------- arkusz (okno od dołu ekranu) ---------------- */
+
+  function sheet({ title, html, onSubmit, onAction }) {
+    $sheet.innerHTML = `
+      <form class="sheet-form" novalidate>
+        <header class="sheet-head">
+          <h2 id="sheetTitle">${U.esc(title)}</h2>
+          <button type="button" class="icon-btn" data-sheet="close" aria-label="Zamknij">✕</button>
+        </header>
+        <div class="sheet-body">${html}</div>
+      </form>`;
+    const form = $sheet.querySelector('form');
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+      if (onSubmit?.(new FormData(form), form) !== false) closeSheet();
+    });
+    $sheet.onclick = e => {
+      if (e.target === $sheet) return closeSheet(); // klik w tło
+      const btn = e.target.closest('[data-sheet]');
+      if (!btn) return;
+      if (btn.dataset.sheet === 'close') closeSheet();
+      else onAction?.(btn.dataset.sheet, btn);
+    };
+    if (!$sheet.open) $sheet.showModal();
+    // Na komputerze od razu pisz w pierwszym polu; na telefonie nie wysuwaj klawiatury bez potrzeby.
+    if (matchMedia('(hover: hover)').matches) form.querySelector('input:not([type=radio]), textarea')?.focus();
+  }
+
+  function closeSheet() {
+    if ($sheet.open) $sheet.close();
+  }
+
+  /* ---------------- powiadomienie z opcją „Cofnij” ---------------- */
+
+  let toastTimer;
+  function toast(message, { undo } = {}) {
+    $toast.innerHTML = `<span>${U.esc(message)}</span>${undo ? '<button type="button" class="toast-btn">Cofnij</button>' : ''}`;
+    if (undo) {
+      $toast.querySelector('button').onclick = () => { Store.restore(undo); hideToast(); };
+    }
+    $toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, undo ? 5000 : 2500);
+  }
+  function hideToast() { $toast.classList.remove('show'); }
+
+  /* ---------------- menu „Więcej” ---------------- */
+
+  function moreSheet() {
+    sheet({
+      title: 'Więcej',
+      html: `
+        <div class="menu-list">
+          <button type="button" class="menu-item" data-sheet="install">📱 Jak mieć Planer na telefonie<small>Ikona na ekranie, działa bez internetu</small></button>
+          <button type="button" class="menu-item" data-sheet="export">💾 Zapisz kopię zapasową<small>Plik ze wszystkimi zadaniami i listami</small></button>
+          <button type="button" class="menu-item" data-sheet="import">📂 Wczytaj kopię zapasową</button>
+          <button type="button" class="menu-item danger" data-sheet="reset">🗑 Usuń wszystkie dane</button>
+        </div>
+        <p class="muted small">Dane są zapisywane tylko na tym urządzeniu, w tej przeglądarce.</p>`,
+      onAction(action) {
+        if (action === 'install') installSheet();
+        if (action === 'export') { exportBackup(); closeSheet(); }
+        if (action === 'import') { closeSheet(); $import.click(); }
+        if (action === 'reset' && confirm('Na pewno usunąć wszystkie zadania i listy? Tego nie da się cofnąć.')) {
+          Store.reset(); closeSheet(); navigate('#/dzien'); toast('Usunięto wszystkie dane');
+        }
+      },
+    });
+  }
+
+  function installSheet() {
+    const local = !location.protocol.startsWith('http');
+    sheet({
+      title: 'Planer na telefonie',
+      html: `
+        ${local ? '<p class="note">Teraz aplikacja jest otwarta z pliku na komputerze. Żeby zainstalować ją na telefonie, trzeba ją najpierw opublikować pod adresem www (np. GitHub Pages — za darmo).</p>' : ''}
+        <h3 class="mini-title">iPhone (Safari)</h3>
+        <ol class="steps"><li>Otwórz Planer w Safari.</li><li>Stuknij <b>Udostępnij</b> (kwadrat ze strzałką).</li><li>Wybierz <b>Do ekranu początkowego</b>.</li></ol>
+        <h3 class="mini-title">Android (Chrome)</h3>
+        <ol class="steps"><li>Otwórz Planer w Chrome.</li><li>Menu <b>⋮</b> → <b>Zainstaluj aplikację</b>.</li></ol>
+        <div class="sheet-actions"><span class="spacer"></span><button type="button" class="btn primary" data-sheet="close">OK</button></div>`,
+    });
+  }
+
+  function exportBackup() {
+    const blob = new Blob([Store.exportJSON()], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `planer-kopia-${U.today()}.json`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Zapisano kopię zapasową');
+  }
+
+  $import.addEventListener('change', async () => {
+    const file = $import.files[0];
+    $import.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      JSON.parse(text); // szybka walidacja przed pytaniem
+      if (!confirm('Wczytać kopię? Obecne zadania i listy zostaną zastąpione.')) return;
+      const snap = Store.snapshot();
+      Store.importJSON(text);
+      toast('Wczytano kopię zapasową', { undo: snap });
+    } catch (e) {
+      alert(`Nie udało się wczytać pliku. ${e.message || ''}`);
+    }
+  });
+
+  /* ---------------- zdarzenia ---------------- */
+
+  $view.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (el && $view.contains(el)) VIEWS[route.name].action?.(el.dataset.action, el, e);
+  });
+
+  $view.addEventListener('submit', e => {
+    const form = e.target.closest('form[data-form]');
+    if (!form) return;
+    e.preventDefault();
+    VIEWS[route.name].submit?.(form.dataset.form, form);
+  });
+
+  // Przesunięcie palcem w bok (np. zmiana dnia).
+  let touch = null;
+  $view.addEventListener('touchstart', e => {
+    touch = e.target.closest('input, textarea, select') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  $view.addEventListener('touchend', e => {
+    if (!touch) return;
+    const dx = e.changedTouches[0].clientX - touch.x;
+    const dy = e.changedTouches[0].clientY - touch.y;
+    touch = null;
+    if (Math.abs(dx) > 70 && Math.abs(dy) < 45) VIEWS[route.name].swipe?.(dx < 0 ? 'left' : 'right');
+  }, { passive: true });
+
+  // Skróty klawiszowe na komputerze: N lub / – nowa pozycja, ←/→ – dni, T – dziś.
+  document.addEventListener('keydown', e => {
+    if ($sheet.open || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.target.closest('input, textarea, select')) return;
+    if (e.key === 'n' || e.key === '/') {
+      const input = $view.querySelector('.composer input');
+      if (input) { e.preventDefault(); input.focus(); }
+      return;
+    }
+    VIEWS[route.name].key?.(e);
+  });
+
+  document.getElementById('moreBtn').addEventListener('click', moreSheet);
+  window.addEventListener('hashchange', render);
+  // Po powrocie do aplikacji (np. następnego dnia) odśwież „Dziś” i „Następne”.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !$sheet.open) render(); });
+  Store.subscribe(render);
+
+  // Tryb offline / instalacja — działa tylko z adresu http(s), nie z pliku.
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err));
+  }
+
+  render();
+  return { navigate, sheet, closeSheet, toast };
+})();

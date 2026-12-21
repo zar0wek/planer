@@ -1,0 +1,77 @@
+'use strict';
+/* "Inteligentne" wpisywanie: godzina w treści zadania, ilość w produkcie, dział sklepu. */
+const Parse = (() => {
+  // Kolejność = kolejność działów na liście zakupów (mniej więcej trasa po sklepie).
+  const CATEGORIES = [
+    { id: 'warzywa', name: 'Warzywa i owoce', icon: '🥕', stems: ['jabł', 'banan', 'pomidor', 'ogór', 'ziemniak', 'cebul', 'czosn', 'marchew', 'marchw', 'sałat', 'papryk', 'cytryn', 'limonk', 'pietruszk', 'kapust', 'brokuł', 'kalafior', 'truskaw', 'malin', 'borówk', 'winogr', 'pomarańcz', 'mandaryn', 'gruszk', 'awokado', 'szpinak', 'rukol', 'pieczark', 'grzyb', 'cukini', 'bakłażan', 'koperek', 'szczypior', 'rzodkiew', 'burak', 'seler', 'por$', 'pory$', 'porów$', 'porzeczk', 'fasolka', 'kiwi', 'ananas', 'arbuz', 'melon', 'śliwk', 'brzoskwin', 'owoc', 'warzyw', 'imbir'] },
+    { id: 'pieczywo', name: 'Pieczywo', icon: '🥖', stems: ['chleb', 'bułk', 'bułecz', 'bagiet', 'rogal', 'croissant', 'tortill', 'pieczyw', 'grahamk', 'kajzer', 'chałk', 'pita', 'wrap'] },
+    { id: 'nabial', name: 'Nabiał i jajka', icon: '🧀', stems: ['mlek', 'ser', 'serek', 'jogurt', 'masł', 'śmietan', 'kefir', 'twaróg', 'twarog', 'jaj', 'maślank', 'mozzarell', 'parmezan', 'feta', 'skyr', 'margaryn'] },
+    { id: 'mieso', name: 'Mięso i ryby', icon: '🍗', stems: ['kurczak', 'kurczę', 'pierś', 'mięs', 'szynk', 'kiełbas', 'boczek', 'boczk', 'wołow', 'wieprz', 'indyk', 'ryb', 'łosoś', 'łososi', 'tuńczyk', 'dorsz', 'krewet', 'parówk', 'mielon', 'schab', 'karkówk', 'salami', 'pasztet', 'polędwic'] },
+    { id: 'mrozonki', name: 'Mrożonki', icon: '🧊', stems: ['mrożon', 'lody', 'lodów', 'frytk'] },
+    { id: 'spizarnia', name: 'Spiżarnia', icon: '🥫', stems: ['makaron', 'spaghetti', 'ryż', 'mąk', 'cukier', 'cukr', 'sól', 'pieprz', 'olej', 'oliw', 'kasz', 'płatk', 'musli', 'kawa', 'kawy', 'herbat', 'przypraw', 'sos', 'ketchup', 'majonez', 'musztard', 'konserw', 'miód', 'dżem', 'ocet', 'drożdż', 'fasol', 'groch', 'ciecierzyc', 'soczewic', 'kakao', 'bulion', 'koncentrat', 'pesto', 'passat', 'pasta pomidor'] },
+    { id: 'slodycze', name: 'Słodycze i przekąski', icon: '🍫', stems: ['czekolad', 'ciast', 'chips', 'baton', 'cukierk', 'żelk', 'orzech', 'paluszk', 'krakers', 'wafl', 'herbatnik', 'słodycz', 'popcorn', 'lizak', 'pralin'] },
+    { id: 'napoje', name: 'Napoje', icon: '🧃', stems: ['woda', 'wody', 'wodę', 'sok', 'piwo', 'piw', 'wino', 'win', 'cola', 'coca', 'pepsi', 'napój', 'napoj', 'lemoniad', 'energetyk', 'oranżad', 'tonic', 'kompot'] },
+    { id: 'chemia', name: 'Chemia i higiena', icon: '🧴', stems: ['papier', 'płyn', 'proszek', 'proszk', 'mydł', 'szampon', 'żel', 'pasta do', 'szczoteczk', 'gąbk', 'work', 'ręcznik', 'dezodorant', 'chusteczk', 'serwet', 'tabletk', 'kapsułk', 'odżywk', 'krem', 'pieluch', 'podpask', 'tampon', 'foli', 'zmywak', 'wacik', 'patyczk', 'żarówk', 'bateri'] },
+    { id: 'inne', name: 'Inne', icon: '📦', stems: [] },
+  ];
+  const BY_ID = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+  /**
+   * Zgaduje dział po początkach słów. Rdzeń "por$" musi pasować do całego słowa, a "pasta do" to fraza.
+   * Wygrywa fraza, potem dopasowanie we wcześniejszym słowie (zwykle to rzeczownik: "Sos pomidorowy" → spiżarnia,
+   * "Jogurt truskawkowy" → nabiał), a w tym samym słowie — najdłuższy rdzeń ("serwetki" → chemia, nie nabiał).
+   */
+  function category(name) {
+    const words = name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+    const text = ` ${words.join(' ')}`;
+    // Gdzie pasuje rdzeń: fraza → -1 (przed każdym słowem), słowo → jego numer, brak → null.
+    const matchPos = stem => {
+      if (stem.includes(' ')) return text.includes(` ${stem}`) ? -1 : null;
+      const i = stem.endsWith('$') ? words.indexOf(stem.slice(0, -1)) : words.findIndex(w => w.startsWith(stem));
+      return i < 0 ? null : i;
+    };
+    let best = 'inne', bestPos = Infinity, bestLen = 0;
+    for (const c of CATEGORIES) {
+      for (const stem of c.stems) {
+        const pos = matchPos(stem);
+        if (pos === null) continue;
+        if (pos < bestPos || (pos === bestPos && stem.length > bestLen)) { best = c.id; bestPos = pos; bestLen = stem.length; }
+      }
+    }
+    return best;
+  }
+
+  /** "14:30 dentysta" / "spotkanie o 9:00 z Kasią" → { title, time } */
+  function task(text) {
+    let title = String(text).trim().replace(/\s+/g, ' ');
+    let time = '';
+    const m = title.match(/(?:^|\s)(?:o\s+|godz\.?\s*)?([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/i);
+    if (m) {
+      time = `${m[1].padStart(2, '0')}:${m[2]}`;
+      title = (title.slice(0, m.index) + ' ' + title.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+    }
+    return { title: title ? U.cap(title) : '', time };
+  }
+
+  /** "mleko 2", "2x mleko", "mąka 1kg", "jajka 10 szt" → { name, qty } */
+  const NUM = '\\d+(?:[.,]\\d+)?';
+  const UNIT = '(?:x|szt\\.?|kg|dag|g|l|ml|op\\.?|opak\\.?)';
+  const PREFIX = new RegExp(`^(${NUM})\\s*(${UNIT})?\\s+(.+)$`, 'i');
+  const SUFFIX = new RegExp(`^(.+?)\\s+(x\\s*)?(${NUM})\\s*(${UNIT})?$`, 'i');
+  const MODEL = /\p{Ll}\p{Lu}/u; // "iPhone", "PlayStation" — wielka litera w środku słowa
+  const unit = u => (u && u.toLowerCase() !== 'x' ? ' ' + u.toLowerCase() : '');
+
+  function item(text) {
+    let name = String(text).trim().replace(/\s+/g, ' ');
+    let qty = '';
+    let m;
+    if ((m = name.match(PREFIX))) { qty = m[1] + unit(m[2]); name = m[3]; }
+    // "iPhone 15", "PlayStation 5": sama liczba po nazwie modelu to część nazwy, nie ilość ("iPhone x2" już tak).
+    else if ((m = name.match(SUFFIX)) && (m[2] || m[4] || !MODEL.test(m[1]))) {
+      qty = m[3] + unit(m[4]); name = m[1];
+    }
+    return { name: name ? U.cap(name) : '', qty };
+  }
+
+  return { CATEGORIES, categoryById: id => BY_ID[id] || BY_ID.inne, category, task, item };
+})();

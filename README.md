@@ -1,0 +1,83 @@
+# Planer – dzień i listy
+
+Prosta aplikacja do planowania dnia i prowadzenia list (zakupy, rzeczy do spakowania…).
+Działa w przeglądarce na komputerze i telefonie. Nie wymaga instalowania niczego ani budowania.
+
+**Uruchomienie:** otwórz `index.html` w przeglądarce.
+Żeby przetestować tryb offline i instalację na telefonie, uruchom serwer w tym folderze:
+
+```sh
+python3 -m http.server 8000
+# komputer: http://localhost:8000
+# telefon w tej samej sieci Wi‑Fi: http://<IP-komputera>:8000
+```
+
+## Funkcje (wersja 0.1)
+
+**Dzień**
+- pasek tygodnia (kropka = są zadania), przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
+- szybkie dodawanie: `14:30 dentysta` albo `spotkanie o 9:00 z Kasią` — godzina ustawi się sama
+- harmonogram (zadania z godziną) i zadania bez godziny, oznaczenie „Następne”, pasek postępu
+- zaległe zadania z poprzednich dni → „Przenieś na dziś”, „Przenieś niezrobione na jutro”
+- edycja: nazwa, dzień, godzina, notatka; usuwanie z opcją **Cofnij**
+
+**Listy**
+- wiele list: *Zakupy* (z działami sklepu) albo *Zwykła lista* (np. na wyjazd)
+- szybkie dodawanie z ilością: `mleko 2`, `2x mleko`, `mąka 1kg`, `jajka 10 szt`
+- automatyczny dział (Nabiał, Pieczywo, Chemia…), a ręczna zmiana działu jest zapamiętywana dla produktu
+- podpowiedzi często kupowanych produktów, sekcja „W koszyku”, „Wyczyść”, „Odznacz wszystko”
+- wysyłanie listy jako tekst (np. SMS-em do osoby, która idzie na zakupy)
+
+**Ogólne:** tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
+
+## Architektura
+
+```
+index.html            szkielet: górny pasek, <main id="view">, dolne zakładki, okno (dialog), toast
+style.css             wygląd (zmienne CSS = motyw jasny/ciemny), najpierw telefon, potem komputer
+manifest.webmanifest  dane do instalacji jako aplikacja (nazwa, ikony, kolory)
+sw.js                 service worker: pamięć podręczna plików → działa bez internetu
+icons/                ikony aplikacji (SVG + PNG dla iPhone/Android)
+js/
+  utils.js            daty (zawsze lokalne RRRR-MM-DD), escapowanie HTML, liczba mnoga
+  parse.js            „inteligentne” wpisywanie: godzina w zadaniu, ilość w produkcie, dział sklepu
+  store.js            STAN + ZAPIS: jedyne miejsce, które zmienia dane (localStorage)
+  views/day.js        widok Dzień
+  views/lists.js      widok Listy (przegląd + szczegóły listy)
+  app.js              router (#/dzien/2026-12-24, #/listy/<id>), zdarzenia, okna, toasty, PWA
+```
+
+Przepływ danych jest jednokierunkowy:
+
+```
+kliknięcie / wpis → widok woła akcję Store (np. Store.addItem) → Store zapisuje i powiadamia
+                  → App.render() rysuje aktywny widok od nowa (z zachowaniem fokusu i wpisywanego tekstu)
+```
+
+Każdy widok to obiekt `{ render(args) → HTML, action(name, el), submit(name, form), swipe?, key? }`.
+Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedna linijka w `VIEWS` w `app.js`.
+
+**Model danych** (`localStorage['planer.v1']`):
+
+```js
+{
+  version: 1,
+  tasks:  [{ id, title, date: '2026-12-21', time: '14:30' | '', note, done, createdAt, doneAt }],
+  lists:  [{ id, name, kind: 'shopping' | 'checklist', createdAt,
+             items: [{ id, name, qty, category, done, addedAt, doneAt }] }],
+  memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } }   // podpowiedzi i działy
+}
+```
+
+Synchronizacja między urządzeniami będzie wymagała zmiany tylko w `store.js` (`load`/`persist`) — widoki zostają bez zmian.
+
+## Plan rozwoju
+
+| Etap | Co | Jak |
+|---|---|---|
+| **1. Wersja wstępna** ✅ | Dzień + Listy, dane w przeglądarce | czysty HTML/CSS/JS, bez budowania |
+| **2. Na telefonie** | adres www, ikona na ekranie iPhone'a, offline | darmowy hosting statyczny (GitHub Pages / Netlify / Cloudflare Pages); w Safari „Do ekranu początkowego”. PWA jest już przygotowane (manifest + service worker) |
+| **3. Konto i synchronizacja** | te same dane na telefonie i komputerze, **wspólna lista zakupów** z drugą osobą na żywo | Supabase (baza + logowanie + realtime, darmowy plan); localStorage zostaje jako pamięć offline |
+| **4. Przypomnienia** | powiadomienie przed zadaniem | Web Push — na iPhonie działa dla aplikacji dodanej do ekranu (iOS 16.4+); wymaga backendu z etapu 3 |
+| **5. Widget na iPhone** | dzisiejsze zadania / lista zakupów na ekranie głównym | szybko: aplikacja **Scriptable** (widget w JS czyta dane z API Supabase); docelowo: opakowanie w **Capacitor** + widget w Swift (WidgetKit) → wymaga Xcode i konta Apple Developer (99 USD/rok) do App Store |
+| **Pomysły** | zadania cykliczne, widok tygodnia, przeciąganie kolejności, szablony list, Siri przez Skróty, kategorie/kolory zadań | |
