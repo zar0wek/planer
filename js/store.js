@@ -18,7 +18,10 @@ const Store = (() => {
   const newList = (name, kind) => ({
     id: U.uid(), name, kind: kind === 'checklist' ? 'checklist' : 'shopping', items: [], meals: emptyMeals(), createdAt: Date.now(),
   });
-  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {} });
+  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {} });
+
+  /** Klucz zapamiętanego dania: „ Spaghetti  Bolognese” i „spaghetti bolognese” to to samo danie. */
+  const recipeKey = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
 
   /** Sprawdza i porządkuje dane (z localStorage albo z importowanego pliku). */
   function normalize(raw) {
@@ -54,6 +57,16 @@ const Store = (() => {
             })),
         })),
       memory: raw.memory && typeof raw.memory === 'object' && !Array.isArray(raw.memory) ? raw.memory : {},
+      // Zapamiętane dania: { 'spaghetti': { name: 'Spaghetti', items: [{ name: 'Makaron', qty: '' }], count, last } }
+      recipes: Object.fromEntries(Object.entries(raw.recipes && typeof raw.recipes === 'object' && !Array.isArray(raw.recipes) ? raw.recipes : {})
+        .filter(([, r]) => r && typeof r.name === 'string' && r.name.trim())
+        .map(([, r]) => [recipeKey(r.name), {
+          name: r.name.trim(),
+          items: (Array.isArray(r.items) ? r.items : [])
+            .filter(x => x && typeof x.name === 'string' && x.name.trim())
+            .map(x => ({ name: x.name, qty: str(x.qty) })),
+          count: +r.count || 0, last: +r.last || 0,
+        }])),
     };
   }
 
@@ -104,6 +117,50 @@ const Store = (() => {
     m.name = name;
     m.category = category;
     if (bump) { m.count += 1; m.last = Date.now(); }
+  }
+
+  /**
+   * Dodaje pozycję (albo przywraca / aktualizuje istniejącą o tej samej nazwie w tym samym dniu).
+   * Bez zapisu — zapisuje wywołujący.
+   */
+  function putItem(l, name, qty, day) {
+    const shopping = l.kind === 'shopping';
+    day = shopping && isDay(day) ? day : null;
+    const key = name.toLowerCase();
+    let item = l.items.find(i => i.name.toLowerCase() === key && i.day === day);
+    const existed = !!item && !item.done;
+    if (item) {
+      if (item.done) { item.done = false; item.doneAt = null; }
+      if (qty) item.qty = qty;
+    } else {
+      item = {
+        id: U.uid(), name, qty,
+        category: shopping ? (state.memory[key]?.category || Parse.category(name)) : null,
+        day, done: false, addedAt: Date.now(), doneAt: null,
+      };
+      l.items.push(item);
+    }
+    // Licznik podpowiedzi rośnie tylko przy faktycznym dodaniu, nie przy powtórnym wpisaniu czekającej pozycji.
+    if (shopping) remember(item.name, item.category, !existed);
+    return { item, existed };
+  }
+
+  /**
+   * Zapamiętuje składniki dania wpisanego w dniu `day`: dopisuje brakujące i aktualizuje ilości.
+   * Nigdy nie usuwa — to, że w tym tygodniu czegoś nie kupujesz, nie znaczy, że danie tego nie potrzebuje.
+   * Bez zapisu — zapisuje wywołujący.
+   */
+  function learnRecipe(l, day) {
+    const meal = (l.meals?.[day] || '').trim();
+    const items = l.items.filter(i => i.day === day);
+    if (!meal || !items.length) return;
+    const key = recipeKey(meal);
+    const r = state.recipes[key] || (state.recipes[key] = { name: meal, items: [], count: 1, last: 0 });
+    r.last = Date.now();
+    for (const i of items) {
+      const known = r.items.find(x => x.name.toLowerCase() === i.name.toLowerCase());
+      if (known) { if (i.qty) known.qty = i.qty; } else r.items.push({ name: i.name, qty: i.qty });
+    }
   }
 
   return {
@@ -186,32 +243,17 @@ const Store = (() => {
       if (!l) return null;
       const { name, qty } = Parse.item(text);
       if (!name) return null;
-      const shopping = l.kind === 'shopping';
-      day = shopping && isDay(day) ? day : null;
-      const key = name.toLowerCase();
-      let item = l.items.find(i => i.name.toLowerCase() === key && i.day === day);
-      const existed = !!item && !item.done;
-      if (item) {
-        if (item.done) { item.done = false; item.doneAt = null; }
-        if (qty) item.qty = qty;
-      } else {
-        item = {
-          id: U.uid(), name, qty,
-          category: shopping ? (state.memory[key]?.category || Parse.category(name)) : null,
-          day, done: false, addedAt: Date.now(), doneAt: null,
-        };
-        l.items.push(item);
-      }
-      // Licznik podpowiedzi rośnie tylko przy faktycznym dodaniu, nie przy powtórnym wpisaniu czekającej pozycji.
-      if (shopping) remember(item.name, item.category, !existed);
+      const r = putItem(l, name, qty, day);
+      if (r.item.day !== null) learnRecipe(l, r.item.day);
       commit();
-      return { item, existed };
+      return r;
     },
     updateItem(listId, itemId, patch) {
       const l = findList(listId), i = findItem(listId, itemId);
       if (!i) return;
       Object.assign(i, patch);
       if (l.kind === 'shopping') remember(i.name, i.category, false);
+      if (i.day !== null) learnRecipe(l, i.day);
       commit();
     },
     toggleItem(listId, itemId) {
@@ -249,6 +291,41 @@ const Store = (() => {
       l.meals[day] = String(text).slice(0, 120);
       persist();
     },
+    /**
+     * Wywoływane, gdy skończysz wpisywać obiad (Enter / wyjście z pola).
+     * Dzień bez składników + danie znane z wcześniej → dodaje zapamiętane składniki; zwraca ich liczbę.
+     * Dzień ze składnikami → zapamiętuje je dla tego dania (bez przerysowania ekranu); zwraca 0.
+     */
+    commitMeal(listId, day) {
+      const l = findList(listId);
+      const meal = (l?.meals?.[day] || '').trim();
+      if (!l || l.kind !== 'shopping' || !meal) return 0;
+      if (l.items.some(i => i.day === day)) { learnRecipe(l, day); persist(); return 0; }
+      const r = state.recipes[recipeKey(meal)];
+      if (!r?.items.length) return 0;
+      r.items.forEach(x => putItem(l, x.name, x.qty, day));
+      r.count += 1;
+      r.last = Date.now();
+      commit();
+      return r.items.length;
+    },
+    /** Zapamiętane dania: alfabetycznie (do zarządzania) albo od najczęstszych (podpowiedzi). */
+    recipes: () => Object.entries(state.recipes).map(([key, r]) => ({ key, ...r }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'pl')),
+    mealSuggestions: () => Object.values(state.recipes)
+      .sort((a, b) => b.count - a.count || b.last - a.last).slice(0, 40).map(r => r.name),
+    forgetRecipeItem(key, name) {
+      const r = state.recipes[key];
+      if (!r) return;
+      r.items = r.items.filter(x => x.name !== name);
+      if (!r.items.length) delete state.recipes[key];
+      commit();
+    },
+    deleteRecipe(key) {
+      delete state.recipes[key];
+      commit();
+    },
+
     /** Czyści plan tygodnia: wpisy dni znikają, a składniki zostają na liście (już bez dnia). */
     clearWeek(listId) {
       const l = findList(listId);

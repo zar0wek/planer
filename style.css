@@ -319,6 +319,25 @@ h1, h2, h3 { margin: 0; }
 .meal-add { display: flex; align-items: center; padding-left: 6px; border-top: 1px solid var(--line); }
 .meal-add::before { content: "+"; flex: none; width: 44px; text-align: center; font-size: 20px; font-weight: 600; color: var(--accent-text); }
 .meal-add input { flex: 1; min-width: 0; padding: 12px 14px 12px 2px; border: 0; background: transparent; outline: none; }
+/* Zapamiętane dania (okno z menu listy) */
+.sheet-note { margin: 0 0 12px; }
+.recipes { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.recipe { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); }
+.recipe-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.recipe-head strong { overflow-wrap: anywhere; }
+.link.danger { color: var(--danger); flex: none; }
+.recipe-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.recipe-item {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px;
+  border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14px;
+}
+.recipe-item small { color: var(--muted); }
+.recipe-item button {
+  width: 24px; height: 24px; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 12px;
+}
+.recipe-item button:hover { background: var(--surface-2); color: var(--danger); }
+
 .day-tag {
   flex: none; padding: 2px 7px; border-radius: 8px;
   background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 750;

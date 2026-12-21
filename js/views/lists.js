@@ -108,14 +108,17 @@ const ListsView = (() => {
   function weekPlan(l, hasSuggestions) {
     const today = todayIdx();
     const blank = !l.meals.some(m => m.trim()) && !l.items.some(i => i.day !== null);
+    const mealNames = Store.mealSuggestions();
     return `
-      ${blank ? '<p class="week-hint">Wpisz, co gotujesz w danym dniu, a pod spodem — czego do tego potrzeba. Składniki trafią też na całą listę zakupów.</p>' : ''}
+      ${blank ? '<p class="week-hint">Wpisz, co gotujesz w danym dniu, a pod spodem — czego do tego potrzeba. Składniki trafią też na całą listę zakupów, a Planer zapamięta je dla tego dania: następnym razem dodadzą się same.</p>' : ''}
+      ${mealNames.length ? `<datalist id="mealSuggest">${mealNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
       ${DAYS.map((name, d) => {
         const items = l.items.filter(i => i.day === d);
         return `<section class="meal-day${d === today ? ' is-today' : ''}">
           <form class="meal-head" data-form="meal" data-day="${d}" autocomplete="off">
             <label class="meal-day-name" for="meal-${d}">${name}${d === today ? '<small>Dziś</small>' : ''}</label>
-            <input id="meal-${d}" class="meal-input" data-input="meal" data-day="${d}" value="${esc(l.meals[d])}"
+            <input id="meal-${d}" class="meal-input" data-input="meal" data-change="meal" data-day="${d}" value="${esc(l.meals[d])}"
+              ${mealNames.length ? 'list="mealSuggest"' : ''}
               maxlength="120" placeholder="Co na obiad?" enterkeyhint="next">
           </form>
           ${items.length ? `<ul class="rows">${items.map(i => itemRow(i)).join('')}</ul>` : ''}
@@ -280,6 +283,7 @@ const ListsView = (() => {
         <div class="menu-list">
           <button type="button" class="menu-item" data-sheet="share">📤 Wyślij / skopiuj listę<small>Np. do kogoś, kto idzie na zakupy</small></button>
           <button type="button" class="menu-item" data-sheet="uncheck">↺ Odznacz wszystko<small>Użyj listy ponownie (np. stałe zakupy)</small></button>
+          ${isShopping(l) ? `<button type="button" class="menu-item" data-sheet="recipes">🍝 Zapamiętane dania (${Store.recipes().length})<small>Składniki, które dodają się same po wpisaniu dania</small></button>` : ''}
           ${isShopping(l) ? '<button type="button" class="menu-item" data-sheet="clear-week">🍽 Wyczyść plan tygodnia<small>Usuwa wpisy dni; składniki zostają na liście</small></button>' : ''}
           <button type="button" class="menu-item danger" data-sheet="delete">🗑 Usuń listę</button>
         </div>`,
@@ -287,6 +291,7 @@ const ListsView = (() => {
       onAction(action) {
         if (action === 'share') { App.closeSheet(); shareList(l); }
         if (action === 'uncheck') { const snap = Store.snapshot(); Store.uncheckAll(l.id); App.closeSheet(); App.toast('Odznaczono wszystkie pozycje', { undo: snap }); }
+        if (action === 'recipes') recipesSheet();
         if (action === 'clear-week') { const snap = Store.snapshot(); Store.clearWeek(l.id); App.closeSheet(); App.toast('Wyczyszczono plan tygodnia', { undo: snap }); }
         if (action === 'delete') {
           if (!confirm(`Usunąć listę „${l.name}”?`)) return;
@@ -334,9 +339,57 @@ const ListsView = (() => {
     }
   }
 
+  /** Zapamiętane dania: podgląd, usuwanie składnika z dania albo całego dania. */
+  function recipesSheet() {
+    const recipes = Store.recipes();
+    App.sheet({
+      title: 'Zapamiętane dania',
+      html: recipes.length ? `
+        <p class="muted small sheet-note">Gdy wpiszesz danie w „Planie tygodnia”, a ten dzień nie ma jeszcze składników, dodadzą się te poniżej.
+          Nowe składniki dopisują się same, gdy dodasz je pod daniem.</p>
+        <div class="recipes">${recipes.map(r => `
+          <section class="recipe">
+            <div class="recipe-head">
+              <strong>${esc(r.name)}</strong>
+              <button type="button" class="link danger" data-sheet="forget-recipe" data-key="${esc(r.key)}">Usuń danie</button>
+            </div>
+            <div class="recipe-items">${r.items.map(x => `
+              <span class="recipe-item">${esc(x.name)}${x.qty ? ` <small>${esc(x.qty)}</small>` : ''}
+                <button type="button" data-sheet="forget-item" data-key="${esc(r.key)}" data-name="${esc(x.name)}"
+                  aria-label="Usuń „${esc(x.name)}” z dania ${esc(r.name)}">✕</button></span>`).join('')}
+            </div>
+          </section>`).join('')}
+        </div>`
+        : `<div class="empty"><div class="empty-icon" aria-hidden="true">🍝</div>
+            <p><strong>Nie ma jeszcze zapamiętanych dań.</strong></p>
+            <p class="muted">W „Planie tygodnia” wpisz obiad i dodaj pod nim składniki — zapamiętają się same.</p></div>`,
+      onAction(action, btn) {
+        const { key, name } = btn.dataset;
+        if (action === 'forget-item') { Store.forgetRecipeItem(key, name); recipesSheet(); }
+        if (action === 'forget-recipe') {
+          const r = recipes.find(x => x.key === key);
+          if (r && confirm(`Zapomnieć danie „${r.name}” i jego składniki?`)) { Store.deleteRecipe(key); recipesSheet(); }
+        }
+      },
+    });
+  }
+
+  /** Koniec wpisywania obiadu: znane danie w pustym dniu → dodaj jego składniki (z Cofnij). */
+  function change(name, el) {
+    if (name !== 'meal' || !listId) return;
+    const id = listId, day = Number(el.dataset.day), meal = el.value.trim();
+    // Po Enterze przeglądarka zgłasza najpierw „change”, a dopiero potem wysyła formularz (przejście do składników).
+    // Dodanie składników przerysowuje ekran, więc robimy je chwilę później — inaczej formularz by zniknął.
+    setTimeout(() => {
+      const snap = Store.snapshot();
+      const n = Store.commitMeal(id, day);
+      if (n) App.toast(`Dodano ${n} ${U.plural(n, 'składnik', 'składniki', 'składników')} do „${meal}”`, { undo: snap });
+    }, 0);
+  }
+
   function input(name, el) {
     if (name === 'meal') Store.setMeal(listId, Number(el.dataset.day), el.value);
   }
 
-  return { render, action, submit, input };
+  return { render, action, submit, input, change };
 })();

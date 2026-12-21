@@ -7,7 +7,7 @@
  * telefon pobiera nowego service workera, a aplikacja sama się przeładowuje (app.js).
  * Po dodaniu lub usunięciu pliku zaktualizuj też listę ASSETS.
  */
-const CACHE = 'planer-v3';
+const CACHE = 'planer-v4';
 const ASSETS = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './js/utils.js', './js/parse.js', './js/store.js', './js/views/day.js', './js/views/lists.js', './js/app.js',

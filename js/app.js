@@ -3,8 +3,9 @@
  * Rdzeń aplikacji: router (#/dzien, #/dzien/2026-12-24, #/listy, #/listy/<id>),
  * delegowanie zdarzeń do aktywnego widoku, arkusze (okna), powiadomienia i PWA.
  *
- * Kontrakt widoku: { render(args) → HTML, action(name, el, e)?, submit(name, form)?, input(name, el)?, swipe(dir)?, key(e)? }
- *   data-action="…" → action (klik), form[data-form="…"] → submit, data-input="…" → input (każda zmiana tekstu).
+ * Kontrakt widoku: { render(args) → HTML, action(name, el, e)?, submit(name, form)?, input(name, el)?, change(name, el)?, swipe(dir)?, key(e)? }
+ *   data-action="…" → action (klik), form[data-form="…"] → submit, data-input="…" → input (każda zmiana tekstu),
+ *   data-change="…" → change (koniec edycji pola: Enter albo wyjście z pola).
  *   Pola z atrybutem data-draft (np. „dodaj zadanie”) zachowują wpisany tekst przy przerysowaniu ekranu.
  */
 const App = (() => {
@@ -185,6 +186,11 @@ const App = (() => {
   $view.addEventListener('input', e => {
     const el = e.target.closest('[data-input]');
     if (el && $view.contains(el)) VIEWS[route.name].input?.(el.dataset.input, el);
+  });
+
+  $view.addEventListener('change', e => {
+    const el = e.target.closest('[data-change]');
+    if (el && $view.contains(el)) VIEWS[route.name].change?.(el.dataset.change, el);
   });
 
   // Przesunięcie palcem w bok (np. zmiana dnia).

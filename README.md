@@ -49,6 +49,9 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - lista zakupów ma dwa widoki: **Cała lista** (po działach sklepu) i **Plan tygodnia** — przy każdym dniu
   pole na obiad, a pod nim składniki; składniki to zwykłe pozycje listy, więc widać je też na całej liście
   (z oznaczeniem dnia, np. „Pon”). Dzień pozycji można zmienić w jej edycji; „Wyczyść plan tygodnia” w menu listy
+- **zapamiętane dania:** składniki dodane pod obiadem (np. „Spaghetti”) zapamiętują się dla tego dania; gdy następnym razem
+  wpiszesz to danie w dniu bez składników, dodadzą się same (z opcją Cofnij). Nazwy dań podpowiadają się przy wpisywaniu.
+  Pamięć tylko dopisuje składniki; przegląd i usuwanie: menu listy → „Zapamiętane dania”
 
 **Ogólne:** motyw w pastelowym różu (kolory w zmiennych CSS na początku `style.css`), tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
@@ -89,7 +92,8 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
   lists:  [{ id, name, kind: 'shopping' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
              items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }] }],
-  memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } }   // podpowiedzi i działy
+  memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } },  // podpowiedzi i działy
+  recipes: { 'spaghetti': { name: 'Spaghetti', items: [{ name: 'Makaron', qty: '' }], count, last } }  // zapamiętane dania
 }
 ```
 
