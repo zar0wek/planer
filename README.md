@@ -30,8 +30,10 @@ Po dodaniu lub usunięciu pliku zaktualizuj listę `ASSETS` w `sw.js` i podbij n
 
 **Dzień**
 - pasek tygodnia (kropka = są zadania), przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
-- szybkie dodawanie: `14:30 dentysta` albo `spotkanie o 9:00 z Kasią` — godzina ustawi się sama
-- harmonogram (zadania z godziną) i zadania bez godziny, oznaczenie „Następne”, pasek postępu
+- szybkie dodawanie: `14:30 dentysta`, `spotkanie o 9:00 z Kasią`, `8 bieganie` (sama liczba = pełna godzina) — godzina ustawi się sama
+- zakresy godzin: `8-16 praca`, `praca 08:00 - 16:00`, `od 8 do 16 praca` → zadanie „08:00–16:00”; w edycji pola **Od** i **Do**
+  (sama liczba bez minut liczy się jako godzina tylko na początku, ze słowem „o/od/godz.” albo jako zakres na końcu — „kup 2-3 jabłka” zostaje bez godziny)
+- harmonogram (zadania z godziną) i zadania bez godziny, oznaczenia „Teraz” (zadanie w toku) i „Następne”, pasek postępu
 - zaległe zadania z poprzednich dni → „Przenieś na dziś”, „Przenieś niezrobione na jutro”
 - edycja: nazwa, dzień, godzina, notatka; usuwanie z opcją **Cofnij**
 
@@ -80,7 +82,7 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
 ```js
 {
   version: 1,
-  tasks:  [{ id, title, date: '2026-12-21', time: '14:30' | '', note, done, createdAt, doneAt }],
+  tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt }],
   lists:  [{ id, name, kind: 'shopping' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
              items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }] }],

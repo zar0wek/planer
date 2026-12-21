@@ -41,16 +41,45 @@ const Parse = (() => {
     return best;
   }
 
-  /** "14:30 dentysta" / "spotkanie o 9:00 z Kasią" → { title, time } */
+  /*
+   * Godziny w treści zadania. Godzina to "8", "08", "8:30" (sama liczba = pełna godzina, 8 → 08:00).
+   * Kropka nie jest separatorem minut, bo "12.05" to zwykle data.
+   * Żeby nie brać za godzinę każdej liczby ("kup 2-3 jabłka", "wyślij 3 maile"), liczba bez minut liczy się tylko:
+   *   - ze słowem przed nią: "o 8", "od 8 do 16", "godz. 8", "w godz. 8-16",
+   *   - na początku tekstu: "8 praca", "8-16 praca",
+   *   - zakres na końcu tekstu: "praca 8-16".
+   * Godzina z minutami ("14:30", "08:00 - 16:00") działa w każdym miejscu.
+   */
+  const HOUR = '([01]?\\d|2[0-3])(?::([0-5]\\d))?';
+  const MARK = '(od|o|godz\\.?|godzina|w\\s+godz\\.?)\\s*';
+  const RANGE = new RegExp(`(?:^|\\s)(?:${MARK})?${HOUR}\\s*(?:-|–|—|do)\\s*${HOUR}(?=$|[\\s,;!?])`, 'gi');
+  const SINGLE = new RegExp(`(?:^|\\s)(?:${MARK})?${HOUR}(?=$|[\\s,;!?])`, 'gi');
+  const hm = (h, m) => `${h.padStart(2, '0')}:${m || '00'}`;
+
+  /**
+   * "14:30 dentysta" → { title: 'Dentysta', time: '14:30', endTime: '' }
+   * "8-16 praca" / "praca 08:00 - 16:00" / "od 8 do 16 praca" → { title: 'Praca', time: '08:00', endTime: '16:00' }
+   */
   function task(text) {
-    let title = String(text).trim().replace(/\s+/g, ' ');
-    let time = '';
-    const m = title.match(/(?:^|\s)(?:o\s+|godz\.?\s*)?([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/i);
-    if (m) {
-      time = `${m[1].padStart(2, '0')}:${m[2]}`;
-      title = (title.slice(0, m.index) + ' ' + title.slice(m.index + m[0].length)).replace(/\s+/g, ' ').trim();
+    const src = String(text).trim().replace(/\s+/g, ' ');
+    const atEdge = m => m.index === 0 || m.index + m[0].length === src.length;
+    let found = null;
+    for (const m of src.matchAll(RANGE)) {
+      const [, mark, h1, m1, h2, m2] = m;
+      if (mark || m1 || m2 || atEdge(m)) { found = { m, time: hm(h1, m1), endTime: hm(h2, m2) }; break; }
     }
-    return { title: title ? U.cap(title) : '', time };
+    if (!found) {
+      for (const m of src.matchAll(SINGLE)) {
+        const [, mark, h, min] = m;
+        if (mark || min || m.index === 0) { found = { m, time: hm(h, min), endTime: '' }; break; }
+      }
+    }
+    if (!found) return { title: src ? U.cap(src) : '', time: '', endTime: '' };
+    const { m, time, endTime } = found;
+    const title = (src.slice(0, m.index) + ' ' + src.slice(m.index + m[0].length))
+      .replace(/\s+/g, ' ')
+      .replace(/^[\s,:;–—-]+|[\s,:;–—-]+$/g, '');
+    return { title: title ? U.cap(title) : '', time, endTime: endTime === time ? '' : endTime };
   }
 
   /** "mleko 2", "2x mleko", "mąka 1kg", "jajka 10 szt" → { name, qty } */

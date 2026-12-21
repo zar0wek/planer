@@ -26,13 +26,15 @@ const Store = (() => {
       throw new Error('To nie wygląda na kopię danych Planera.');
     }
     const str = v => (typeof v === 'string' ? v : '');
+    const HM = /^\d{2}:\d{2}$/;
     return {
       version: 1,
       tasks: raw.tasks
         .filter(t => t && t.id && typeof t.title === 'string' && U.isISO(t.date))
         .map(t => ({
           id: String(t.id), title: t.title, date: t.date,
-          time: /^\d{2}:\d{2}$/.test(t.time) ? t.time : '',
+          time: HM.test(t.time) ? t.time : '',
+          endTime: HM.test(t.time) && HM.test(t.endTime) && t.endTime !== t.time ? t.endTime : '',
           note: str(t.note), done: !!t.done,
           createdAt: +t.createdAt || Date.now(), doneAt: t.doneAt || null,
         })),
@@ -92,7 +94,8 @@ const Store = (() => {
   const findTask = id => state.tasks.find(t => t.id === id);
   const findList = id => state.lists.find(l => l.id === id);
   const findItem = (listId, itemId) => findList(listId)?.items.find(i => i.id === itemId);
-  const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || a.createdAt - b.createdAt;
+  const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99')
+    || (a.endTime || '').localeCompare(b.endTime || '') || a.createdAt - b.createdAt;
 
   /** Zapamiętuje produkt: podpowiedzi przy wpisywaniu i ostatnio wybrany dział. */
   function remember(name, category, bump = true) {
@@ -121,10 +124,12 @@ const Store = (() => {
       for (const t of state.tasks) if (t.date === date) { total++; if (t.done) done++; }
       return { total, done };
     },
-    addTask({ title, date, time = '', note = '' }) {
+    /** endTime (koniec zakresu, np. 08:00–16:00) ma sens tylko razem z time. */
+    addTask({ title, date, time = '', endTime = '', note = '' }) {
       title = title.trim();
       if (!title || !U.isISO(date)) return null;
-      const t = { id: U.uid(), title, date, time, note, done: false, createdAt: Date.now(), doneAt: null };
+      if (!time || endTime === time) endTime = '';
+      const t = { id: U.uid(), title, date, time, endTime, note, done: false, createdAt: Date.now(), doneAt: null };
       state.tasks.push(t);
       commit();
       return t;

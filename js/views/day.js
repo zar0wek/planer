@@ -27,17 +27,24 @@ const DayView = (() => {
     return `<div class="week">${html}</div>`;
   }
 
-  function taskRow(t, nextId) {
+  /** "08:00" albo "08:00–16:00" */
+  const timeLabel = t => (t.endTime ? `${t.time}–${t.endTime}` : t.time);
+
+  /** Zadanie w toku: zaczęło się i jeszcze trwa (zakres przez północ trwa do końca dnia). */
+  const inProgress = (t, now) => !!t.endTime && t.time <= now && (t.endTime > t.time ? now < t.endTime : true);
+
+  function taskRow(t, { nextId, nowIds }) {
     const isNext = t.id === nextId;
-    return `<li class="task${t.done ? ' is-done' : ''}${isNext ? ' is-next' : ''}" data-id="${t.id}">
+    const isNow = nowIds.has(t.id);
+    return `<li class="task${t.done ? ' is-done' : ''}${isNext || isNow ? ' is-next' : ''}" data-id="${t.id}">
       <button class="check" data-action="toggle" aria-pressed="${t.done}" aria-label="${t.done ? 'Odznacz' : 'Zrobione'}: ${esc(t.title)}"></button>
       <button class="row-body" data-action="edit">
-        ${t.time ? `<span class="task-time">${t.time}</span>` : ''}
+        ${t.time ? `<span class="task-time${t.endTime ? ' is-range' : ''}">${timeLabel(t)}</span>` : ''}
         <span class="row-text">
           <span class="row-title">${esc(t.title)}</span>
           ${t.note ? `<span class="row-note">${esc(t.note)}</span>` : ''}
         </span>
-        ${isNext ? '<span class="badge">Następne</span>' : ''}
+        ${isNow ? '<span class="badge">Teraz</span>' : isNext ? '<span class="badge">Następne</span>' : ''}
       </button>
     </li>`;
   }
@@ -52,7 +59,10 @@ const DayView = (() => {
     const doneCount = tasks.filter(t => t.done).length;
     const open = tasks.length - doneCount;
     const now = U.nowHM();
-    const nextId = date === today ? timed.find(t => !t.done && t.time >= now)?.id : null;
+    // Tylko dziś: „Teraz” = zadania w toku, „Następne” = najbliższe, które się jeszcze nie zaczęło.
+    const active = date === today ? timed.filter(t => !t.done) : [];
+    const nowIds = new Set(active.filter(t => inProgress(t, now)).map(t => t.id));
+    const marks = { nowIds, nextId: active.find(t => t.time >= now && !nowIds.has(t.id))?.id };
     const overdue = date === today ? Store.overdue(today) : [];
     const pct = tasks.length ? Math.round((doneCount / tasks.length) * 100) : 0;
 
@@ -94,20 +104,20 @@ const DayView = (() => {
       ${timed.length ? `
         <section class="block">
           <h2 class="block-title">Harmonogram</h2>
-          <ul class="rows">${timed.map(t => taskRow(t, nextId)).join('')}</ul>
+          <ul class="rows">${timed.map(t => taskRow(t, marks)).join('')}</ul>
         </section>` : ''}
 
       ${untimed.length ? `
         <section class="block">
           <h2 class="block-title">${timed.length ? 'Bez godziny' : 'Zadania'}</h2>
-          <ul class="rows">${untimed.map(t => taskRow(t, nextId)).join('')}</ul>
+          <ul class="rows">${untimed.map(t => taskRow(t, marks)).join('')}</ul>
         </section>` : ''}
 
       ${!tasks.length ? `
         <div class="empty">
           <div class="empty-icon" aria-hidden="true">☀️</div>
           <p><strong>Nic zaplanowanego.</strong></p>
-          <p class="muted">Wpisz np. „14:30 dentysta” — godzina ustawi się sama.</p>
+          <p class="muted">Wpisz np. „14:30 dentysta” albo „8-16 praca” — godziny ustawią się same.</p>
         </div>` : ''}
 
       ${open && date <= today ? `
@@ -123,9 +133,10 @@ const DayView = (() => {
       html: `
         <label class="field"><span>Nazwa</span>
           <input name="title" value="${esc(t.title)}" maxlength="200" required></label>
+        <label class="field"><span>Dzień</span><input type="date" name="date" value="${t.date}" required></label>
         <div class="field-row">
-          <label class="field"><span>Dzień</span><input type="date" name="date" value="${t.date}" required></label>
-          <label class="field"><span>Godzina</span><input type="time" name="time" value="${t.time}"></label>
+          <label class="field"><span>Od</span><input type="time" name="time" value="${t.time}"></label>
+          <label class="field"><span>Do <small class="muted">(opcjonalnie)</small></span><input type="time" name="endTime" value="${t.endTime}"></label>
         </div>
         <label class="field"><span>Notatka</span>
           <textarea name="note" rows="3" maxlength="1000" placeholder="Szczegóły, adres, numer telefonu…">${esc(t.note)}</textarea></label>
@@ -135,11 +146,20 @@ const DayView = (() => {
           <button type="button" class="btn ghost" data-sheet="close">Anuluj</button>
           <button class="btn primary">Zapisz</button>
         </div>`,
-      onSubmit(fd) {
+      onSubmit(fd, form) {
         const title = fd.get('title').trim();
         const newDate = fd.get('date');
+        const time = fd.get('time');
+        let endTime = fd.get('endTime');
         if (!title || !U.isISO(newDate)) return false;
-        Store.updateTask(id, { title, date: newDate, time: fd.get('time'), note: fd.get('note').trim() });
+        if (endTime && !time) {
+          form.elements.time.setCustomValidity('Podaj też godzinę rozpoczęcia.');
+          form.addEventListener('input', () => form.elements.time.setCustomValidity(''), { once: true });
+          form.reportValidity();
+          return false;
+        }
+        if (endTime === time) endTime = '';
+        Store.updateTask(id, { title, date: newDate, time, endTime, note: fd.get('note').trim() });
         if (newDate !== date) App.toast(`Przeniesiono na ${U.dayMonth(newDate)}`);
       },
       onAction(action) {
@@ -181,10 +201,12 @@ const DayView = (() => {
   function submit(name, form) {
     if (name !== 'add-task') return;
     const fd = new FormData(form);
-    const { title, time } = Parse.task(fd.get('title'));
-    const chosenTime = fd.get('time') || time;
+    let { title, time, endTime } = Parse.task(fd.get('title'));
+    // Godzina wybrana w polu obok ma pierwszeństwo; koniec zakresu z tekstu zostaje, jeśli nadal jest po niej.
+    const picked = fd.get('time');
+    if (picked) { time = picked; if (endTime <= time) endTime = ''; }
     form.reset();
-    if (title) Store.addTask({ title, date, time: chosenTime });
+    if (title) Store.addTask({ title, date, time, endTime });
   }
 
   return {

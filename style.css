@@ -223,6 +223,8 @@ h1, h2, h3 { margin: 0; }
   background: var(--accent-soft); color: var(--accent);
   font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums;
 }
+.task-time { white-space: nowrap; }
+.task-time.is-range { font-size: 13px; }
 .is-done .task-time { opacity: .5; }
 .task.is-next { box-shadow: inset 3px 0 0 var(--accent); }
 .badge {
@@ -314,6 +316,7 @@ dialog.sheet::backdrop { background: rgba(10, 12, 16, .42); }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; min-width: 0; flex: 1; }
 .field > span { font-size: 13px; font-weight: 650; color: var(--muted); }
+.field > span small { font-weight: 400; }
 .field input, .field textarea, .field select {
   width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px;
   background: var(--surface-2); outline: none; resize: vertical;
