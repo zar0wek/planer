@@ -24,6 +24,14 @@ const U = (() => {
     iso, parse, today, addDays,
     isISO: s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(parse(s)) === s,
     weekStart(s) { const d = parse(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); },
+    monthStart: s => `${s.slice(0, 7)}-01`,
+    /** Pierwszy dzień miesiąca przesuniętego o n miesięcy. */
+    addMonths(s, n) { const d = parse(s); d.setDate(1); d.setMonth(d.getMonth() + n); return iso(d); },
+    /** "Grudzień 2026" */
+    monthTitle(s) {
+      const m = new Intl.DateTimeFormat('pl-PL', { month: 'long' }).format(parse(s)); // sam miesiąc = mianownik: "grudzień"
+      return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${s.slice(0, 4)}`;
+    },
     weekday: s => fmt(s, { weekday: 'long' }),
     weekdayShort: s => fmt(s, { weekday: 'short' }).replace('.', ''),
     dayMonth: s => fmt(s, { day: 'numeric', month: 'long' }),

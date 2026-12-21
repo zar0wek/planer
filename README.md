@@ -29,7 +29,8 @@ Po dodaniu lub usunięciu pliku zaktualizuj listę `ASSETS` w `sw.js` i podbij n
 ## Funkcje
 
 **Dzień**
-- pasek tygodnia (kropka = są zadania), przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
+- pasek tygodnia albo **cały miesiąc** („▾ Cały miesiąc”, wybór zapamiętywany) — kropka pod datą = są zadania
+  (szara = wszystko zrobione); przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
 - szybkie dodawanie: `14:30 dentysta`, `spotkanie o 9:00 z Kasią`, `8 bieganie` (sama liczba = pełna godzina) — godzina ustawi się sama
 - zakresy godzin: `8-16 praca`, `praca 08:00 - 16:00`, `od 8 do 16 praca` → zadanie „08:00–16:00”; w edycji pola **Od** i **Do**
   (sama liczba bez minut liczy się jako godzina tylko na początku, ze słowem „o/od/godz.” albo jako zakres na końcu — „kup 2-3 jabłka” zostaje bez godziny)
@@ -47,7 +48,7 @@ Po dodaniu lub usunięciu pliku zaktualizuj listę `ASSETS` w `sw.js` i podbij n
   pole na obiad, a pod nim składniki; składniki to zwykłe pozycje listy, więc widać je też na całej liście
   (z oznaczeniem dnia, np. „Pon”). Dzień pozycji można zmienić w jej edycji; „Wyczyść plan tygodnia” w menu listy
 
-**Ogólne:** tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
+**Ogólne:** motyw w pastelowym różu (kolory w zmiennych CSS na początku `style.css`), tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
 ## Architektura
 

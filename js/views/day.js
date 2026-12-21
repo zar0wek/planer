@@ -1,30 +1,63 @@
 'use strict';
-/* Widok „Dzień”: pasek tygodnia, zadania z godziną (harmonogram) i bez godziny. */
+/*
+ * Widok „Dzień”: pasek tygodnia albo cały miesiąc (kropka = są zadania),
+ * zadania z godziną (harmonogram) i bez godziny.
+ */
 const DayView = (() => {
   const esc = U.esc;
   let date = U.today();
 
+  // Tydzień czy cały miesiąc — ustawienie wyglądu, pamiętane na tym urządzeniu (nie jest częścią danych).
+  const CAL_KEY = 'planer.kalendarz';
+  let monthMode = localStorage.getItem(CAL_KEY) === 'miesiac';
+
   const go = d => App.navigate(d === U.today() ? '#/dzien' : `#/dzien/${d}`, { replace: true });
   const tasksWord = n => U.plural(n, 'zadanie', 'zadania', 'zadań');
+
+  /** Przycisk dnia (pasek tygodnia i siatka miesiąca): klasy stanu, opis dla czytników ekranu, kropka. */
+  function dayButton(d, sel, today, base, inner, extra = '') {
+    const s = Store.dayStats(d);
+    const cls = [base, extra,
+      d === sel && 'is-selected',
+      d === today && 'is-today',
+      s.total && 'has-tasks',
+      s.total && s.done === s.total && 'all-done',
+    ].filter(Boolean).join(' ');
+    const label = `${U.weekday(d)}, ${U.dayMonth(d)}${s.total ? ` – ${s.total} ${tasksWord(s.total)}${s.done === s.total ? ', wszystkie zrobione' : ''}` : ''}`;
+    return `<button class="${cls}" data-action="pick" data-date="${d}" aria-label="${label}"${d === sel ? ' aria-current="date"' : ''}>${inner}</button>`;
+  }
 
   function weekStrip(sel, today) {
     const start = U.weekStart(sel);
     let html = '';
     for (let i = 0; i < 7; i++) {
       const d = U.addDays(start, i);
-      const s = Store.dayStats(d);
-      const cls = ['wd',
-        d === sel && 'is-selected',
-        d === today && 'is-today',
-        s.total && 'has-tasks',
-        s.total && s.done === s.total && 'all-done',
-      ].filter(Boolean).join(' ');
-      const label = `${U.weekday(d)}, ${U.dayMonth(d)}${s.total ? ` – ${s.total} ${tasksWord(s.total)}` : ''}`;
-      html += `<button class="${cls}" data-action="pick" data-date="${d}" aria-label="${label}"${d === sel ? ' aria-current="date"' : ''}>
-        <span class="wd-name">${U.weekdayShort(d)}</span><span class="wd-num">${U.dayNum(d)}</span><span class="wd-dot"></span>
-      </button>`;
+      html += dayButton(d, sel, today, 'wd',
+        `<span class="wd-name">${U.weekdayShort(d)}</span><span class="wd-num">${U.dayNum(d)}</span><span class="wd-dot"></span>`);
     }
     return `<div class="week">${html}</div>`;
+  }
+
+  const WEEKDAYS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'];
+
+  /** Cały miesiąc wybranego dnia: pełne tygodnie od poniedziałku, dni sąsiednich miesięcy wyszarzone. */
+  function monthGrid(sel, today) {
+    const first = U.monthStart(sel);
+    const next = U.addMonths(first, 1);
+    let cells = WEEKDAYS.map(w => `<span class="mw" aria-hidden="true">${w}</span>`).join('');
+    for (let d = U.weekStart(first); d < next || U.weekStart(d) !== d; d = U.addDays(d, 1)) {
+      cells += dayButton(d, sel, today, 'md',
+        `<span class="md-num">${U.dayNum(d)}</span><span class="md-dot"></span>`, (d < first || d >= next) && 'is-out');
+    }
+    return `
+      <div class="month">
+        <div class="month-head">
+          <button class="icon-btn" data-action="month" data-months="-1" aria-label="Poprzedni miesiąc">‹</button>
+          <h2 class="month-title">${U.monthTitle(first)}</h2>
+          <button class="icon-btn" data-action="month" data-months="1" aria-label="Następny miesiąc">›</button>
+        </div>
+        <div class="month-grid">${cells}</div>
+      </div>`;
   }
 
   /** "08:00" albo "08:00–16:00" */
@@ -76,8 +109,11 @@ const DayView = (() => {
           </div>
           <button class="icon-btn" data-action="shift" data-days="1" aria-label="Następny dzień">›</button>
         </div>
-        ${weekStrip(date, today)}
-        ${date !== today ? '<div class="center"><button class="chip" data-action="today">↺ Wróć do dziś</button></div>' : ''}
+        ${monthMode ? monthGrid(date, today) : weekStrip(date, today)}
+        <div class="cal-actions">
+          ${date !== today ? '<button class="chip" data-action="today">↺ Wróć do dziś</button>' : ''}
+          <button class="chip" data-action="cal-toggle" aria-pressed="${monthMode}">${monthMode ? '▴ Zwiń do tygodnia' : '▾ Cały miesiąc'}</button>
+        </div>
       </section>
 
       ${overdue.length ? `
@@ -178,6 +214,17 @@ const DayView = (() => {
       case 'shift': go(U.addDays(date, Number(el.dataset.days))); break;
       case 'pick': go(el.dataset.date); break;
       case 'today': go(U.today()); break;
+      case 'cal-toggle':
+        monthMode = !monthMode;
+        localStorage.setItem(CAL_KEY, monthMode ? 'miesiac' : 'tydzien');
+        go(date);
+        break;
+      case 'month': {
+        // Inny miesiąc: wybierz dziś, jeśli to bieżący miesiąc, inaczej jego pierwszy dzień.
+        const first = U.addMonths(date, Number(el.dataset.months));
+        go(U.monthStart(U.today()) === first ? U.today() : first);
+        break;
+      }
       case 'toggle': Store.toggleTask(id); break;
       case 'edit': editTask(id); break;
       case 'pull-overdue': {
