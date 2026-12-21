@@ -220,7 +220,24 @@ const App = (() => {
 
   // Tryb offline / instalacja — działa tylko z adresu http(s), nie z pliku.
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service worker:', err));
+    const hadController = !!navigator.serviceWorker.controller; // false przy pierwszej instalacji
+    navigator.serviceWorker.register('sw.js')
+      .then(reg => {
+        // Aplikacja z ekranu telefonu po powrocie nie ładuje się od nowa — sprawdź wtedy, czy jest nowa wersja.
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+      })
+      .catch(err => console.warn('Service worker:', err));
+
+    // Nowa wersja przejęła aplikację → przeładuj, żeby od razu działał nowy kod.
+    // Nie w trakcie pisania ani w otwartym oknie: wtedy przy najbliższym wyjściu z aplikacji.
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      const busy = $sheet.open || [...$view.querySelectorAll('[data-draft]')].some(el => el.value);
+      if (!busy) location.reload();
+      else document.addEventListener('visibilitychange', () => location.reload(), { once: true });
+    });
   }
 
   render();

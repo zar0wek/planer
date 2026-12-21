@@ -22,9 +22,11 @@ python3 -m http.server 8000
 #   (bez trybu offline — przeglądarki pozwalają na niego tylko przez https albo localhost)
 ```
 
-**Publikacja:** wystarczy wysłać zmiany na gałąź `main` (`git push`). GitHub Pages aktualizuje stronę w ok. minutę,
-a zainstalowana aplikacja pobiera nową wersję przy następnym otwarciu z internetem (service worker: „najpierw sieć”).
-Po dodaniu lub usunięciu pliku zaktualizuj listę `ASSETS` w `sw.js` i podbij numer `CACHE`.
+**Publikacja:** wysyłasz zmiany na gałąź `main` (`git push`), a GitHub Pages aktualizuje stronę w ok. minutę.
+**Przy każdej publikacji podbij numer `CACHE` w `sw.js`** (np. `planer-v3` → `planer-v4`) — zmiana tego pliku to sygnał
+dla zainstalowanych aplikacji, że jest nowa wersja: przy otwarciu lub powrocie do aplikacji pobierają ją i same się przeładowują
+(w trakcie pisania — dopiero po wyjściu z aplikacji). Pliki są pobierane z pominięciem 10-minutowej pamięci przeglądarki,
+którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też listę `ASSETS` w `sw.js`.
 
 ## Funkcje
 
