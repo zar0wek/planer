@@ -11,8 +11,12 @@ const Store = (() => {
   const KEY = 'planer.v1';
   const subs = new Set();
 
+  // Plan tygodnia listy zakupów: 7 pól tekstowych (poniedziałek … niedziela), np. obiad na dany dzień.
+  const emptyMeals = () => Array(7).fill('');
+  const isDay = d => Number.isInteger(d) && d >= 0 && d < 7;
+
   const newList = (name, kind) => ({
-    id: U.uid(), name, kind: kind === 'checklist' ? 'checklist' : 'shopping', items: [], createdAt: Date.now(),
+    id: U.uid(), name, kind: kind === 'checklist' ? 'checklist' : 'shopping', items: [], meals: emptyMeals(), createdAt: Date.now(),
   });
   const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {} });
 
@@ -37,11 +41,13 @@ const Store = (() => {
         .map(l => ({
           id: String(l.id), name: l.name, kind: l.kind === 'checklist' ? 'checklist' : 'shopping',
           createdAt: +l.createdAt || Date.now(),
+          meals: emptyMeals().map((_, d) => str(Array.isArray(l.meals) ? l.meals[d] : '').slice(0, 120)),
           items: (Array.isArray(l.items) ? l.items : [])
             .filter(i => i && i.id && typeof i.name === 'string')
             .map(i => ({
               id: String(i.id), name: i.name, qty: str(i.qty),
               category: l.kind === 'checklist' ? null : Parse.categoryById(i.category).id,
+              day: l.kind !== 'checklist' && isDay(i.day) ? i.day : null,
               done: !!i.done, addedAt: +i.addedAt || Date.now(), doneAt: i.doneAt || null,
             })),
         })),
@@ -166,15 +172,19 @@ const Store = (() => {
       commit();
     },
 
-    /** Dodaje pozycję z "luźnego" tekstu. Jeśli już jest na liście — przywraca ją / aktualizuje ilość. */
-    addItem(listId, text) {
+    /**
+     * Dodaje pozycję z "luźnego" tekstu, opcjonalnie przypisaną do dnia planu tygodnia (0 = poniedziałek).
+     * Jeśli ta sama pozycja (nazwa + dzień) już jest na liście — przywraca ją / aktualizuje ilość.
+     */
+    addItem(listId, text, day = null) {
       const l = findList(listId);
       if (!l) return null;
       const { name, qty } = Parse.item(text);
       if (!name) return null;
       const shopping = l.kind === 'shopping';
+      day = shopping && isDay(day) ? day : null;
       const key = name.toLowerCase();
-      let item = l.items.find(i => i.name.toLowerCase() === key);
+      let item = l.items.find(i => i.name.toLowerCase() === key && i.day === day);
       const existed = !!item && !item.done;
       if (item) {
         if (item.done) { item.done = false; item.doneAt = null; }
@@ -183,7 +193,7 @@ const Store = (() => {
         item = {
           id: U.uid(), name, qty,
           category: shopping ? (state.memory[key]?.category || Parse.category(name)) : null,
-          done: false, addedAt: Date.now(), doneAt: null,
+          day, done: false, addedAt: Date.now(), doneAt: null,
         };
         l.items.push(item);
       }
@@ -224,6 +234,25 @@ const Store = (() => {
       l.items.forEach(i => { i.done = false; i.doneAt = null; });
       commit();
     },
+    /**
+     * Tekst planu na dany dzień. Zapis bez przerysowania ekranu: pole już pokazuje wpisany tekst,
+     * a przerysowanie przy każdej literze przesuwałoby kursor i gubiło kliknięcia.
+     */
+    setMeal(listId, day, text) {
+      const l = findList(listId);
+      if (!l || !isDay(day)) return;
+      l.meals[day] = String(text).slice(0, 120);
+      persist();
+    },
+    /** Czyści plan tygodnia: wpisy dni znikają, a składniki zostają na liście (już bez dnia). */
+    clearWeek(listId) {
+      const l = findList(listId);
+      if (!l) return;
+      l.meals = emptyMeals();
+      l.items.forEach(i => { i.day = null; });
+      commit();
+    },
+
     /** Podpowiedzi produktów: najczęściej kupowane, bez tych, które już czekają na liście. */
     suggestions(listId) {
       const open = new Set((findList(listId)?.items || []).filter(i => !i.done).map(i => i.name.toLowerCase()));

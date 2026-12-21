@@ -80,8 +80,8 @@ const DayView = (() => {
         </div>` : ''}
 
       <form class="composer" data-form="add-task" autocomplete="off">
-        <input id="taskInput" name="title" placeholder="Co chcesz zrobić?" maxlength="200" enterkeyhint="done" aria-label="Nowe zadanie">
-        <input id="taskTime" name="time" type="time" class="time-input" aria-label="Godzina (opcjonalnie)">
+        <input id="taskInput" name="title" data-draft placeholder="Co chcesz zrobić?" maxlength="200" enterkeyhint="done" aria-label="Nowe zadanie">
+        <input id="taskTime" name="time" type="time" data-draft class="time-input" aria-label="Godzina (opcjonalnie)">
         <button class="btn primary" type="submit">Dodaj</button>
       </form>
 

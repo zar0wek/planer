@@ -1,11 +1,23 @@
 'use strict';
-/* Widok „Listy”: przegląd list oraz szczegóły jednej listy (zakupy pogrupowane po działach). */
+/*
+ * Widok „Listy”: przegląd list oraz szczegóły jednej listy.
+ * Lista zakupów ma dwa tryby: „Cała lista” (pogrupowana po działach sklepu, #/listy/<id>)
+ * i „Plan tygodnia” (#/listy/<id>/tydzien): dni z polem na obiad i składnikami pod spodem.
+ * Składniki z planu to zwykłe pozycje tej samej listy z ustawionym dniem — widać je też na całej liście.
+ */
 const ListsView = (() => {
   const esc = U.esc;
   let listId = null;
+  let mode = 'all'; // 'all' | 'week'
+
+  // Dni bez dat — ten sam plan można wypełniać co tydzień.
+  const DAYS = ['Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'Sobota', 'Niedziela'];
+  const DAYS_SHORT = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Niedz'];
+  const todayIdx = () => (new Date().getDay() + 6) % 7;
 
   const isShopping = l => l.kind === 'shopping';
   const doneLabel = l => (isShopping(l) ? 'W koszyku' : 'Zrobione');
+  const listHash = (id, m = 'all') => `#/listy/${encodeURIComponent(id)}${m === 'week' ? '/tydzien' : ''}`;
 
   /* ---------------- przegląd ---------------- */
 
@@ -45,11 +57,13 @@ const ListsView = (() => {
 
   /* ---------------- szczegóły listy ---------------- */
 
-  function itemRow(i) {
+  /** showDay: na całej liście pokazuje, na który dzień planu jest pozycja (np. „Pon”). */
+  function itemRow(i, showDay = false) {
     return `<li class="item${i.done ? ' is-done' : ''}" data-id="${i.id}">
       <button class="check square" data-action="toggle" aria-pressed="${i.done}" aria-label="${i.done ? 'Odznacz' : 'Odhacz'}: ${esc(i.name)}"></button>
       <button class="row-body" data-action="edit-item">
         <span class="row-text"><span class="row-title">${esc(i.name)}</span></span>
+        ${showDay && i.day !== null ? `<span class="day-tag" title="${DAYS[i.day]}">${DAYS_SHORT[i.day]}</span>` : ''}
         ${i.qty ? `<span class="qty">${esc(i.qty)}</span>` : ''}
       </button>
     </li>`;
@@ -58,20 +72,24 @@ const ListsView = (() => {
   function openGroups(l) {
     const open = l.items.filter(i => !i.done);
     if (!open.length) return '';
-    if (!isShopping(l)) return `<section class="block"><ul class="rows">${open.map(itemRow).join('')}</ul></section>`;
+    if (!isShopping(l)) return `<section class="block"><ul class="rows">${open.map(i => itemRow(i)).join('')}</ul></section>`;
     return Parse.CATEGORIES.map(c => {
       const items = open.filter(i => (i.category || 'inne') === c.id);
       if (!items.length) return '';
       return `<section class="block">
         <h2 class="block-title"><span aria-hidden="true">${c.icon}</span> ${c.name} <span class="count">${items.length}</span></h2>
-        <ul class="rows">${items.map(itemRow).join('')}</ul>
+        <ul class="rows">${items.map(i => itemRow(i, true)).join('')}</ul>
       </section>`;
     }).join('');
   }
 
+  const modeTabs = () => `
+    <div class="view-tabs">
+      <button data-action="mode" data-mode="all" aria-pressed="${mode === 'all'}">Cała lista</button>
+      <button data-action="mode" data-mode="week" aria-pressed="${mode === 'week'}">Plan tygodnia</button>
+    </div>`;
+
   function detail(l) {
-    const done = l.items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-    const open = l.items.length - done.length;
     const shopping = isShopping(l);
     const suggestions = shopping ? Store.suggestions(l.id) : [];
     return `
@@ -80,13 +98,46 @@ const ListsView = (() => {
         <h1 class="page-title">${esc(l.name)}</h1>
         <button class="icon-btn" data-action="list-menu" aria-label="Opcje listy">⋯</button>
       </section>
+      ${shopping ? modeTabs() : ''}
+      ${suggestions.length ? `<datalist id="itemSuggest">${suggestions.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
+      ${mode === 'week' ? weekPlan(l, suggestions.length > 0) : fullList(l, suggestions.length > 0)}
+    `;
+  }
 
+  /** Plan tygodnia: każdy dzień = pole na obiad + jego składniki (pozycje listy z ustawionym dniem). */
+  function weekPlan(l, hasSuggestions) {
+    const today = todayIdx();
+    const blank = !l.meals.some(m => m.trim()) && !l.items.some(i => i.day !== null);
+    return `
+      ${blank ? '<p class="week-hint">Wpisz, co gotujesz w danym dniu, a pod spodem — czego do tego potrzeba. Składniki trafią też na całą listę zakupów.</p>' : ''}
+      ${DAYS.map((name, d) => {
+        const items = l.items.filter(i => i.day === d);
+        return `<section class="meal-day${d === today ? ' is-today' : ''}">
+          <form class="meal-head" data-form="meal" data-day="${d}" autocomplete="off">
+            <label class="meal-day-name" for="meal-${d}">${name}${d === today ? '<small>Dziś</small>' : ''}</label>
+            <input id="meal-${d}" class="meal-input" data-input="meal" data-day="${d}" value="${esc(l.meals[d])}"
+              maxlength="120" placeholder="Co na obiad?" enterkeyhint="next">
+          </form>
+          ${items.length ? `<ul class="rows">${items.map(i => itemRow(i)).join('')}</ul>` : ''}
+          <form class="meal-add" data-form="add-day-item" data-day="${d}" autocomplete="off">
+            <input id="dayItem-${d}" name="name" data-draft ${hasSuggestions ? 'list="itemSuggest"' : ''} maxlength="120"
+              enterkeyhint="done" placeholder="Dodaj składnik…" aria-label="Składnik na: ${name}">
+          </form>
+        </section>`;
+      }).join('')}
+    `;
+  }
+
+  function fullList(l, hasSuggestions) {
+    const done = l.items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    const open = l.items.length - done.length;
+    const shopping = isShopping(l);
+    return `
       <form class="composer" data-form="add-item" autocomplete="off">
-        <input id="itemInput" name="name" ${suggestions.length ? 'list="itemSuggest"' : ''} maxlength="120" enterkeyhint="done"
+        <input id="itemInput" name="name" data-draft ${hasSuggestions ? 'list="itemSuggest"' : ''} maxlength="120" enterkeyhint="done"
           placeholder="${shopping ? 'Dodaj produkt, np. mleko 2' : 'Dodaj pozycję…'}" aria-label="Nowa pozycja">
         <button class="btn primary" type="submit">Dodaj</button>
       </form>
-      ${suggestions.length ? `<datalist id="itemSuggest">${suggestions.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
 
       ${openGroups(l)}
 
@@ -105,16 +156,23 @@ const ListsView = (() => {
             <h2 class="block-title">${doneLabel(l)} <span class="count">${done.length}</span></h2>
             <button class="link" data-action="clear-done">Wyczyść</button>
           </div>
-          <ul class="rows">${done.map(itemRow).join('')}</ul>
+          <ul class="rows">${done.map(i => itemRow(i, true)).join('')}</ul>
         </section>` : ''}
     `;
   }
 
   function render(args) {
-    listId = args[0] && Store.list(args[0]) ? args[0] : null;
-    // Lista nie istnieje (usunięta, stary link) → pokaż przegląd i popraw adres, bez dodatkowego przerysowania.
-    if (args[0] && !listId) history.replaceState(null, '', '#/listy');
-    return listId ? detail(Store.list(listId)) : overview();
+    const l = args[0] ? Store.list(args[0]) : null;
+    listId = l ? l.id : null;
+    // Adres bez pokrycia w danych (usunięta lista, plan tygodnia zwykłej listy) → popraw adres
+    // bez dodatkowego przerysowania.
+    if (!l) {
+      if (args[0]) history.replaceState(null, '', '#/listy');
+      return overview();
+    }
+    mode = args[1] === 'tydzien' && isShopping(l) ? 'week' : 'all';
+    if (args[1] && mode === 'all') history.replaceState(null, '', listHash(l.id));
+    return detail(l);
   }
 
   /* ---------------- arkusze (okna) ---------------- */
@@ -155,6 +213,10 @@ const ListsView = (() => {
         </div>
         ${isShopping(l) ? `<label class="field"><span>Dział</span><select name="category">
           ${Parse.CATEGORIES.map(c => `<option value="${c.id}"${(i.category || 'inne') === c.id ? ' selected' : ''}>${c.icon} ${c.name}</option>`).join('')}
+        </select></label>
+        <label class="field"><span>Dzień w planie tygodnia</span><select name="day">
+          <option value="">— bez dnia —</option>
+          ${DAYS.map((n, d) => `<option value="${d}"${i.day === d ? ' selected' : ''}>${n}${l.meals[d].trim() ? ` – ${esc(l.meals[d])}` : ''}</option>`).join('')}
         </select></label>` : ''}
         <div class="sheet-actions">
           <button type="button" class="btn danger-ghost" data-sheet="delete">Usuń</button>
@@ -166,7 +228,10 @@ const ListsView = (() => {
         const name = fd.get('name').trim();
         if (!name) return false;
         const patch = { name: U.cap(name), qty: fd.get('qty').trim() };
-        if (isShopping(l)) patch.category = fd.get('category');
+        if (isShopping(l)) {
+          patch.category = fd.get('category');
+          patch.day = fd.get('day') === '' ? null : Number(fd.get('day'));
+        }
         Store.updateItem(l.id, i.id, patch);
       },
       onAction(action) {
@@ -215,12 +280,14 @@ const ListsView = (() => {
         <div class="menu-list">
           <button type="button" class="menu-item" data-sheet="share">📤 Wyślij / skopiuj listę<small>Np. do kogoś, kto idzie na zakupy</small></button>
           <button type="button" class="menu-item" data-sheet="uncheck">↺ Odznacz wszystko<small>Użyj listy ponownie (np. stałe zakupy)</small></button>
+          ${isShopping(l) ? '<button type="button" class="menu-item" data-sheet="clear-week">🍽 Wyczyść plan tygodnia<small>Usuwa wpisy dni; składniki zostają na liście</small></button>' : ''}
           <button type="button" class="menu-item danger" data-sheet="delete">🗑 Usuń listę</button>
         </div>`,
       onSubmit(fd) { Store.renameList(l.id, fd.get('name')); },
       onAction(action) {
         if (action === 'share') { App.closeSheet(); shareList(l); }
         if (action === 'uncheck') { const snap = Store.snapshot(); Store.uncheckAll(l.id); App.closeSheet(); App.toast('Odznaczono wszystkie pozycje', { undo: snap }); }
+        if (action === 'clear-week') { const snap = Store.snapshot(); Store.clearWeek(l.id); App.closeSheet(); App.toast('Wyczyszczono plan tygodnia', { undo: snap }); }
         if (action === 'delete') {
           if (!confirm(`Usunąć listę „${l.name}”?`)) return;
           const snap = Store.snapshot();
@@ -240,6 +307,7 @@ const ListsView = (() => {
     switch (name) {
       case 'new-list': newListSheet(); break;
       case 'list-menu': listMenuSheet(); break;
+      case 'mode': App.navigate(listHash(listId, el.dataset.mode), { replace: true }); break;
       case 'toggle': Store.toggleItem(listId, id); break;
       case 'edit-item': editItemSheet(id); break;
       case 'clear-done': {
@@ -252,13 +320,23 @@ const ListsView = (() => {
   }
 
   function submit(name, form) {
-    if (name !== 'add-item' || !listId) return;
-    const input = form.elements.namedItem('name');
-    const text = input.value;
+    if (!listId) return;
+    const day = form.dataset.day === undefined ? null : Number(form.dataset.day);
+    // Enter w polu obiadu → przejdź do składników tego dnia (tekst zapisuje się już podczas pisania).
+    if (name === 'meal') { document.getElementById(`dayItem-${day}`)?.focus(); return; }
+    if (name !== 'add-item' && name !== 'add-day-item') return;
+    const text = form.elements.namedItem('name').value;
     form.reset();
-    const r = Store.addItem(listId, text);
-    if (r?.existed) App.toast(`„${r.item.name}” już jest na liście${r.item.qty ? ` (${r.item.qty})` : ''}`);
+    const r = Store.addItem(listId, text, name === 'add-day-item' ? day : null);
+    if (r?.existed) {
+      const where = r.item.day === null ? 'na liście' : `w planie (${DAYS[r.item.day].toLowerCase()})`;
+      App.toast(`„${r.item.name}” już jest ${where}${r.item.qty ? ` (${r.item.qty})` : ''}`);
+    }
   }
 
-  return { render, action, submit };
+  function input(name, el) {
+    if (name === 'meal') Store.setMeal(listId, Number(el.dataset.day), el.value);
+  }
+
+  return { render, action, submit, input };
 })();

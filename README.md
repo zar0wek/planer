@@ -27,6 +27,9 @@ python3 -m http.server 8000
 - automatyczny dział (Nabiał, Pieczywo, Chemia…), a ręczna zmiana działu jest zapamiętywana dla produktu
 - podpowiedzi często kupowanych produktów, sekcja „W koszyku”, „Wyczyść”, „Odznacz wszystko”
 - wysyłanie listy jako tekst (np. SMS-em do osoby, która idzie na zakupy)
+- lista zakupów ma dwa widoki: **Cała lista** (po działach sklepu) i **Plan tygodnia** — przy każdym dniu
+  pole na obiad, a pod nim składniki; składniki to zwykłe pozycje listy, więc widać je też na całej liście
+  (z oznaczeniem dnia, np. „Pon”). Dzień pozycji można zmienić w jej edycji; „Wyczyść plan tygodnia” w menu listy
 
 **Ogólne:** tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
@@ -44,7 +47,7 @@ js/
   store.js            STAN + ZAPIS: jedyne miejsce, które zmienia dane (localStorage)
   views/day.js        widok Dzień
   views/lists.js      widok Listy (przegląd + szczegóły listy)
-  app.js              router (#/dzien/2026-12-24, #/listy/<id>), zdarzenia, okna, toasty, PWA
+  app.js              router (#/dzien/2026-12-24, #/listy/<id>, #/listy/<id>/tydzien), zdarzenia, okna, toasty, PWA
 ```
 
 Przepływ danych jest jednokierunkowy:
@@ -54,7 +57,8 @@ kliknięcie / wpis → widok woła akcję Store (np. Store.addItem) → Store za
                   → App.render() rysuje aktywny widok od nowa (z zachowaniem fokusu i wpisywanego tekstu)
 ```
 
-Każdy widok to obiekt `{ render(args) → HTML, action(name, el), submit(name, form), swipe?, key? }`.
+Każdy widok to obiekt `{ render(args) → HTML, action(name, el), submit(name, form), input?(name, el), swipe?, key? }`.
+Przy przerysowaniu wpisany tekst zachowują tylko pola z atrybutem `data-draft` (pola „dodaj…”).
 Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedna linijka w `VIEWS` w `app.js`.
 
 **Model danych** (`localStorage['planer.v1']`):
@@ -64,7 +68,8 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
   version: 1,
   tasks:  [{ id, title, date: '2026-12-21', time: '14:30' | '', note, done, createdAt, doneAt }],
   lists:  [{ id, name, kind: 'shopping' | 'checklist', createdAt,
-             items: [{ id, name, qty, category, done, addedAt, doneAt }] }],
+             meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
+             items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }] }],
   memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } }   // podpowiedzi i działy
 }
 ```

@@ -3,7 +3,9 @@
  * Rdzeń aplikacji: router (#/dzien, #/dzien/2026-12-24, #/listy, #/listy/<id>),
  * delegowanie zdarzeń do aktywnego widoku, arkusze (okna), powiadomienia i PWA.
  *
- * Kontrakt widoku: { render(args) → HTML, action(name, el, e)?, submit(name, form)?, swipe(dir)?, key(e)? }
+ * Kontrakt widoku: { render(args) → HTML, action(name, el, e)?, submit(name, form)?, input(name, el)?, swipe(dir)?, key(e)? }
+ *   data-action="…" → action (klik), form[data-form="…"] → submit, data-input="…" → input (każda zmiana tekstu).
+ *   Pola z atrybutem data-draft (np. „dodaj zadanie”) zachowują wpisany tekst przy przerysowaniu ekranu.
  */
 const App = (() => {
   const VIEWS = { dzien: DayView, listy: ListsView };
@@ -20,12 +22,13 @@ const App = (() => {
     return VIEWS[parts[0]] ? { name: parts[0], args: parts.slice(1) } : { name: 'dzien', args: [] };
   }
 
-  /** Przerysowuje aktywny widok, zachowując wpisywany tekst i fokus. */
+  /** Przerysowuje aktywny widok, zachowując fokus i wpisywany tekst w polach data-draft. */
   function render() {
     route = parseRoute();
     const focusId = $view.contains(document.activeElement) ? document.activeElement.id : '';
     const drafts = {};
-    $view.querySelectorAll('input[id], textarea[id]').forEach(el => { if (el.value) drafts[el.id] = el.value; });
+    // Tylko pola „do dodawania” — pola z zapisaną wartością (np. obiad w planie) zawsze pokazują stan z danych.
+    $view.querySelectorAll('[data-draft][id]').forEach(el => { if (el.value) drafts[el.id] = el.value; });
 
     $view.innerHTML = VIEWS[route.name].render(route.args);
     $view.dataset.view = route.name;
@@ -179,6 +182,11 @@ const App = (() => {
     VIEWS[route.name].submit?.(form.dataset.form, form);
   });
 
+  $view.addEventListener('input', e => {
+    const el = e.target.closest('[data-input]');
+    if (el && $view.contains(el)) VIEWS[route.name].input?.(el.dataset.input, el);
+  });
+
   // Przesunięcie palcem w bok (np. zmiana dnia).
   let touch = null;
   $view.addEventListener('touchstart', e => {
@@ -197,7 +205,7 @@ const App = (() => {
     if ($sheet.open || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest('input, textarea, select')) return;
     if (e.key === 'n' || e.key === '/') {
-      const input = $view.querySelector('.composer input');
+      const input = $view.querySelector('.composer input, .meal-day.is-today .meal-add input');
       if (input) { e.preventDefault(); input.focus(); }
       return;
     }
