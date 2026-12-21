@@ -3,16 +3,30 @@
 Prosta aplikacja do planowania dnia i prowadzenia list (zakupy, rzeczy do spakowania…).
 Działa w przeglądarce na komputerze i telefonie. Nie wymaga instalowania niczego ani budowania.
 
-**Uruchomienie:** otwórz `index.html` w przeglądarce.
-Żeby przetestować tryb offline i instalację na telefonie, uruchom serwer w tym folderze:
+**Aplikacja online: https://zar0wek.github.io/planer/** — działa też bez internetu.
+
+**Na iPhonie:** otwórz adres w Safari → **Udostępnij** → **Do ekranu początkowego**.
+**Na Androidzie:** otwórz adres w Chrome → menu **⋮** → **Zainstaluj aplikację**.
+
+Dane (zadania, listy, plan tygodnia) są zapisywane tylko na danym urządzeniu, w przeglądarce.
+Przeniesienie na inne urządzenie lub adres: **⋯ → Zapisz kopię zapasową**, a tam **⋯ → Wczytaj kopię zapasową**.
+
+## Praca nad aplikacją
+
+**Uruchomienie na komputerze:** otwórz `index.html` w przeglądarce albo uruchom serwer w tym folderze:
 
 ```sh
 python3 -m http.server 8000
-# komputer: http://localhost:8000
+# komputer: http://localhost:8000  (tu działa też tryb offline)
 # telefon w tej samej sieci Wi‑Fi: http://<IP-komputera>:8000
+#   (bez trybu offline — przeglądarki pozwalają na niego tylko przez https albo localhost)
 ```
 
-## Funkcje (wersja 0.1)
+**Publikacja:** wystarczy wysłać zmiany na gałąź `main` (`git push`). GitHub Pages aktualizuje stronę w ok. minutę,
+a zainstalowana aplikacja pobiera nową wersję przy następnym otwarciu z internetem (service worker: „najpierw sieć”).
+Po dodaniu lub usunięciu pliku zaktualizuj listę `ASSETS` w `sw.js` i podbij numer `CACHE`.
+
+## Funkcje
 
 **Dzień**
 - pasek tygodnia (kropka = są zadania), przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
@@ -81,7 +95,7 @@ Synchronizacja między urządzeniami będzie wymagała zmiany tylko w `store.js`
 | Etap | Co | Jak |
 |---|---|---|
 | **1. Wersja wstępna** ✅ | Dzień + Listy, dane w przeglądarce | czysty HTML/CSS/JS, bez budowania |
-| **2. Na telefonie** | adres www, ikona na ekranie iPhone'a, offline | darmowy hosting statyczny (GitHub Pages / Netlify / Cloudflare Pages); w Safari „Do ekranu początkowego”. PWA jest już przygotowane (manifest + service worker) |
+| **2. Na telefonie** ✅ | adres www, ikona na ekranie iPhone'a, offline | GitHub Pages: https://zar0wek.github.io/planer/ (publikacja z gałęzi `main`); w Safari „Do ekranu początkowego” |
 | **3. Konto i synchronizacja** | te same dane na telefonie i komputerze, **wspólna lista zakupów** z drugą osobą na żywo | Supabase (baza + logowanie + realtime, darmowy plan); localStorage zostaje jako pamięć offline |
 | **4. Przypomnienia** | powiadomienie przed zadaniem | Web Push — na iPhonie działa dla aplikacji dodanej do ekranu (iOS 16.4+); wymaga backendu z etapu 3 |
 | **5. Widget na iPhone** | dzisiejsze zadania / lista zakupów na ekranie głównym | szybko: aplikacja **Scriptable** (widget w JS czyta dane z API Supabase); docelowo: opakowanie w **Capacitor** + widget w Swift (WidgetKit) → wymaga Xcode i konta Apple Developer (99 USD/rok) do App Store |
