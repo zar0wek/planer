@@ -5,6 +5,7 @@
  * i „Plan tygodnia” (#/listy/<id>/tydzien): dni z polem na obiad i składnikami pod spodem.
  * Składniki z planu to zwykłe pozycje tej samej listy z ustawionym dniem — widać je też na całej liście.
  * Lista do pakowania ma kategorie (dokumenty, ubrania…) i wspólny szablon, z którego wypełnia się nową listę.
+ * Plan wyjazdu (dni z punktami planu) ma własną treść w views/trip.js; tu są tylko części wspólne.
  */
 const ListsView = (() => {
   const esc = U.esc;
@@ -18,6 +19,7 @@ const ListsView = (() => {
 
   const isShopping = l => l.kind === 'shopping';
   const isPacking = l => l.kind === 'packing';
+  const isTrip = l => l.kind === 'trip';
 
   // Teksty i ikony zależne od rodzaju listy.
   const KINDS = {
@@ -32,6 +34,10 @@ const ListsView = (() => {
       placeholder: 'Dodaj rzecz, np. skarpetki 5', category: 'Kategoria',
       emptyText: 'Wstaw rzeczy z szablonu albo wpisz własne powyżej.',
       shareHint: 'Np. do kogoś, z kim jedziesz', uncheckHint: 'Np. żeby spakować się w drogę powrotną',
+    },
+    trip: {
+      icon: '🗺️', open: 'do zrobienia', done: 'Zaliczone', allDone: 'Wszystko zaliczone',
+      shareHint: 'Np. do kogoś, z kim jedziesz', uncheckHint: 'Np. żeby użyć planu ponownie',
     },
     checklist: {
       icon: '☑️', emptyIcon: '📝', open: 'do zrobienia', done: 'Zrobione', allDone: 'Wszystko zrobione',
@@ -54,6 +60,7 @@ const ListsView = (() => {
     if (!l.items.length) meta = 'Pusta lista';
     else if (!open) meta = `${t.allDone} ✓`;
     else meta = `${open} ${t.open}${done ? ` · ${done} ${t.done.toLowerCase()}` : ''}`;
+    if (isTrip(l)) meta = l.items.length ? `${TripView.summary(l)} · ${meta}` : TripView.summary(l);
     const pct = l.items.length ? Math.round((done / l.items.length) * 100) : 0;
     return `<li><a class="list-card" href="#/listy/${encodeURIComponent(l.id)}">
       <span class="list-icon" aria-hidden="true">${t.icon}</span>
@@ -77,7 +84,7 @@ const ListsView = (() => {
         ? `<ul class="cards">${lists.map(card).join('')}</ul>`
         : `<div class="empty"><div class="empty-icon" aria-hidden="true">🛒</div>
             <p><strong>Nie masz jeszcze żadnej listy.</strong></p>
-            <p class="muted">Utwórz listę zakupów, listę do pakowania albo zwykłą listę.</p></div>`}
+            <p class="muted">Utwórz listę zakupów, listę do pakowania, plan wyjazdu albo zwykłą listę.</p></div>`}
     `;
   }
 
@@ -128,7 +135,7 @@ const ListsView = (() => {
       </section>
       ${shopping ? modeTabs() : ''}
       ${suggestions.length ? `<datalist id="itemSuggest">${suggestions.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
-      ${mode === 'week' ? weekPlan(l, suggestions.length > 0) : fullList(l, suggestions.length > 0)}
+      ${isTrip(l) ? TripView.body(l) : mode === 'week' ? weekPlan(l, suggestions.length > 0) : fullList(l, suggestions.length > 0)}
     `;
   }
 
@@ -222,15 +229,17 @@ const ListsView = (() => {
           <legend>Rodzaj</legend>
           <label><input type="radio" name="kind" value="shopping" checked><span>🛒 Zakupy<small>z działami sklepu</small></span></label>
           <label><input type="radio" name="kind" value="packing"><span>🧳 Pakowanie<small>od razu wypełniona rzeczami z szablonu</small></span></label>
+          <label><input type="radio" name="kind" value="trip"><span>🗺️ Plan wyjazdu<small>atrakcje i plan podzielone na dni</small></span></label>
           <label><input type="radio" name="kind" value="checklist"><span>☑️ Zwykła lista<small>np. prezenty, sprawy do załatwienia</small></span></label>
         </fieldset>
+        ${TripView.newFields()}
         <div class="sheet-actions"><span class="spacer"></span>
           <button type="button" class="btn ghost" data-sheet="close">Anuluj</button>
           <button class="btn primary">Utwórz</button></div>`,
       onSubmit(fd) {
         const name = fd.get('name').trim();
         if (!name) return false;
-        const l = Store.addList(name, fd.get('kind'));
+        const l = Store.addList(name, fd.get('kind'), { start: fd.get('start'), days: fd.get('days') });
         App.navigate(`#/listy/${encodeURIComponent(l.id)}`);
         if (isPacking(l)) fillFromTemplate(l.id);
       },
@@ -241,6 +250,7 @@ const ListsView = (() => {
     const l = Store.list(listId);
     const i = l?.items.find(x => x.id === itemId);
     if (!i) return;
+    if (isTrip(l)) { TripView.editSheet(l, i, () => deleteItem(l.id, i.id)); return; }
     const categories = Parse.categoriesFor(l.kind);
     App.sheet({
       title: 'Edytuj pozycję',
@@ -287,6 +297,7 @@ const ListsView = (() => {
   }
 
   function listAsText(l) {
+    if (isTrip(l)) return TripView.asText(l);
     const open = l.items.filter(i => !i.done);
     const line = i => `• ${i.name}${i.qty ? ` (${i.qty})` : ''}`;
     const categories = Parse.categoriesFor(l.kind);
@@ -320,6 +331,7 @@ const ListsView = (() => {
           <label class="field grow"><span>Nazwa listy</span><input name="name" value="${esc(l.name)}" maxlength="60" required></label>
           <button class="btn primary">Zapisz</button>
         </div>
+        ${isTrip(l) ? `<label class="field"><span>Pierwszy dzień wyjazdu</span><input type="date" name="start" value="${l.start}"></label>` : ''}
         <div class="menu-list">
           <button type="button" class="menu-item" data-sheet="share">📤 Wyślij / skopiuj listę<small>${textsOf(l).shareHint}</small></button>
           <button type="button" class="menu-item" data-sheet="uncheck">↺ Odznacz wszystko<small>${textsOf(l).uncheckHint}</small></button>
@@ -330,7 +342,10 @@ const ListsView = (() => {
           ${isShopping(l) ? '<button type="button" class="menu-item" data-sheet="clear-week">🍽 Wyczyść plan tygodnia<small>Usuwa wpisy dni; składniki zostają na liście</small></button>' : ''}
           <button type="button" class="menu-item danger" data-sheet="delete">🗑 Usuń listę</button>
         </div>`,
-      onSubmit(fd) { Store.renameList(l.id, fd.get('name')); },
+      onSubmit(fd) {
+        Store.renameList(l.id, fd.get('name'));
+        if (isTrip(l)) Store.setTripStart(l.id, fd.get('start'));
+      },
       onAction(action) {
         if (action === 'share') { App.closeSheet(); shareList(l); }
         if (action === 'uncheck') { App.closeSheet(); uncheckAll(l.id); }
@@ -425,6 +440,8 @@ const ListsView = (() => {
       case 'edit-item': editItemSheet(id); break;
       case 'delete-item': deleteItem(listId, id); break;
       case 'fill-template': fillFromTemplate(listId); break;
+      case 'add-day': if (!Store.addTripDay(listId)) App.toast('Plan może mieć najwyżej 60 dni'); break;
+      case 'remove-day': TripView.removeDay(Store.list(listId), Number(el.dataset.day)); break;
       case 'uncheck-all': uncheckAll(listId); break;
       case 'clear-done': {
         const snap = Store.snapshot();
@@ -437,6 +454,7 @@ const ListsView = (() => {
 
   function submit(name, form) {
     if (!listId) return;
+    if (name === 'add-trip-item') { TripView.submit(Store.list(listId), form); return; }
     const day = form.dataset.day === undefined ? null : Number(form.dataset.day);
     // Enter w polu obiadu → przejdź do składników tego dnia (tekst zapisuje się już podczas pisania).
     if (name === 'meal') { document.getElementById(`dayItem-${day}`)?.focus(); return; }
@@ -500,6 +518,7 @@ const ListsView = (() => {
 
   function input(name, el) {
     if (name === 'meal') Store.setMeal(listId, Number(el.dataset.day), el.value);
+    if (name === 'trip-day') Store.setTripDay(listId, Number(el.dataset.day), el.value);
   }
 
   return { render, action, submit, input, change };

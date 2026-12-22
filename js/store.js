@@ -15,9 +15,14 @@ const Store = (() => {
   const emptyMeals = () => Array(7).fill('');
   const isDay = d => Number.isInteger(d) && d >= 0 && d < 7;
 
-  // Rodzaje list: zakupy (działy, plan tygodnia), pakowanie (kategorie, szablon), zwykła lista.
-  const KINDS = ['shopping', 'packing', 'checklist'];
+  // Rodzaje list: zakupy (działy, plan tygodnia), pakowanie (kategorie, szablon), plan wyjazdu (dni), zwykła lista.
+  const KINDS = ['shopping', 'packing', 'trip', 'checklist'];
   const listKind = k => (KINDS.includes(k) ? k : 'shopping');
+
+  const MAX_TRIP_DAYS = 60;
+  /** Pola tylko dla planu wyjazdu: data pierwszego dnia ('' = bez dat) i tytuły dni (długość = liczba dni). */
+  const tripFields = (start, days) => ({ start: U.isISO(start) ? start : '', days });
+  const emptyDays = n => Array(Math.min(Math.max(Math.round(+n) || 1, 1), MAX_TRIP_DAYS)).fill('');
 
   const PACKING_CATS = Parse.categoriesFor('packing');
   // Szablon na start — użytkownik zmienia go w aplikacji (menu listy → „Edytuj szablon”).
@@ -30,8 +35,9 @@ const Store = (() => {
     'Butelka na wodę',
   ].map(name => ({ name, qty: '', category: Parse.category(name, PACKING_CATS) }));
 
-  const newList = (name, kind) => ({
+  const newList = (name, kind, { start, days } = {}) => ({
     id: U.uid(), name, kind: listKind(kind), items: [], meals: emptyMeals(), createdAt: Date.now(),
+    ...(kind === 'trip' ? tripFields(start, emptyDays(days)) : {}),
   });
   const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {}, packing: defaultPacking() });
 
@@ -58,16 +64,24 @@ const Store = (() => {
         })),
       lists: raw.lists
         .filter(l => l && l.id && typeof l.name === 'string')
-        .map(l => ({
-          id: String(l.id), name: l.name, kind: listKind(l.kind),
+        .map(l => ({ ...l, kind: listKind(l.kind) }))
+        .map(l => ({ l, days: l.kind !== 'trip' ? [] : Array.isArray(l.days) && l.days.length ? l.days.slice(0, MAX_TRIP_DAYS).map(t => str(t).slice(0, 120)) : emptyDays(1) }))
+        .map(({ l, days }) => ({
+          id: String(l.id), name: l.name, kind: l.kind,
           createdAt: +l.createdAt || Date.now(),
+          ...(l.kind === 'trip' ? tripFields(l.start, days) : {}),
           meals: emptyMeals().map((_, d) => str(Array.isArray(l.meals) ? l.meals[d] : '').slice(0, 120)),
           items: (Array.isArray(l.items) ? l.items : [])
             .filter(i => i && i.id && typeof i.name === 'string')
             .map(i => ({
               id: String(i.id), name: i.name, qty: str(i.qty),
-              category: l.kind === 'checklist' ? null : Parse.categoryById(i.category, Parse.categoriesFor(listKind(l.kind))).id,
-              day: listKind(l.kind) === 'shopping' && isDay(i.day) ? i.day : null,
+              category: Parse.categoriesFor(l.kind) ? Parse.categoryById(i.category, Parse.categoriesFor(l.kind)).id : null,
+              day: (l.kind === 'shopping' && isDay(i.day)) || (Number.isInteger(i.day) && i.day >= 0 && i.day < days.length) ? i.day : null,
+              ...(l.kind === 'trip' ? {
+                time: HM.test(i.time) ? i.time : '',
+                endTime: HM.test(i.time) && HM.test(i.endTime) ? i.endTime : '',
+                note: str(i.note),
+              } : {}),
               done: !!i.done, addedAt: +i.addedAt || Date.now(), doneAt: i.doneAt || null,
             })),
         })),
@@ -248,8 +262,9 @@ const Store = (() => {
     /* ---------- listy ---------- */
     lists: () => state.lists,
     list: findList,
-    addList(name, kind) {
-      const l = newList(name.trim() || 'Nowa lista', kind);
+    /** opts (plan wyjazdu): { start: 'RRRR-MM-DD' | '', days: liczba dni } */
+    addList(name, kind, opts) {
+      const l = newList(name.trim() || 'Nowa lista', kind, opts);
       state.lists.push(l);
       commit();
       return l;
@@ -284,7 +299,7 @@ const Store = (() => {
       if (!i) return;
       Object.assign(i, patch);
       if (l.kind === 'shopping') remember(i.name, i.category, false);
-      if (i.day !== null) learnRecipe(l, i.day);
+      if (l.kind === 'shopping' && i.day !== null) learnRecipe(l, i.day);
       commit();
     },
     toggleItem(listId, itemId) {
@@ -355,6 +370,48 @@ const Store = (() => {
     deleteRecipe(key) {
       delete state.recipes[key];
       commit();
+    },
+
+    /* ---------- plan wyjazdu ---------- */
+    /** Bez łączenia powtórek: „Spacer” rano i wieczorem to dwa różne punkty. day: null = pomysł bez dnia. */
+    addTripItem(listId, { name, time = '', endTime = '', day = null }) {
+      const l = findList(listId);
+      if (!l || l.kind !== 'trip' || !name.trim()) return;
+      l.items.push({ id: U.uid(), name: name.trim(), qty: '', category: null, day, time, endTime, note: '', done: false, addedAt: Date.now(), doneAt: null });
+      commit();
+    },
+    /** Tytuł dnia; zapis bez przerysowania ekranu (jak setMeal). */
+    setTripDay(listId, day, title) {
+      const l = findList(listId);
+      if (!l?.days || !(day in l.days)) return;
+      l.days[day] = String(title).slice(0, 120);
+      persist();
+    },
+    setTripStart(listId, start) {
+      const l = findList(listId);
+      if (!l?.days) return;
+      l.start = U.isISO(start) ? start : '';
+      commit();
+    },
+    /** Dodaje dzień na końcu; false = osiągnięto limit. */
+    addTripDay(listId) {
+      const l = findList(listId);
+      if (!l?.days || l.days.length >= MAX_TRIP_DAYS) return false;
+      l.days.push('');
+      commit();
+      return true;
+    },
+    /** Usuwa dzień, a jego punkty przenosi do pomysłów (zwraca ich liczbę); późniejsze dni przesuwają się o jeden wcześniej. */
+    removeTripDay(listId, day) {
+      const l = findList(listId);
+      if (!l?.days || l.days.length < 2 || !(day in l.days)) return 0;
+      l.days.splice(day, 1);
+      let moved = 0;
+      for (const i of l.items) {
+        if (i.day === day) { i.day = null; moved += 1; } else if (i.day > day) i.day -= 1;
+      }
+      commit();
+      return moved;
     },
 
     /* ---------- szablon pakowania ---------- */

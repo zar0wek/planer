@@ -60,9 +60,6 @@ const DayView = (() => {
       </div>`;
   }
 
-  /** "08:00" albo "08:00–16:00" */
-  const timeLabel = t => (t.endTime ? `${t.time}–${t.endTime}` : t.time);
-
   /** Zadanie w toku: zaczęło się i jeszcze trwa (zakres przez północ trwa do końca dnia). */
   const inProgress = (t, now) => !!t.endTime && t.time <= now && (t.endTime > t.time ? now < t.endTime : true);
 
@@ -72,7 +69,7 @@ const DayView = (() => {
     return `<li class="task${t.done ? ' is-done' : ''}${isNext || isNow ? ' is-next' : ''}" data-id="${t.id}">
       <button class="check" data-action="toggle" aria-pressed="${t.done}" aria-label="${t.done ? 'Odznacz' : 'Zrobione'}: ${esc(t.title)}"></button>
       <button class="row-body" data-action="edit">
-        ${t.time ? `<span class="task-time${t.endTime ? ' is-range' : ''}">${timeLabel(t)}</span>` : ''}
+        ${t.time ? `<span class="task-time${t.endTime ? ' is-range' : ''}">${U.timeLabel(t)}</span>` : ''}
         <span class="row-text">
           <span class="row-title">${esc(t.title)}</span>
           ${t.note ? `<span class="row-note">${esc(t.note)}</span>` : ''}

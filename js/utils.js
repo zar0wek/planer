@@ -37,6 +37,8 @@ const U = (() => {
     dayMonth: s => fmt(s, { day: 'numeric', month: 'long' }),
     dayNum: s => String(parse(s).getDate()),
     nowHM() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; },
+    /** Godzina zadania lub punktu planu: "08:00" albo "08:00–16:00" */
+    timeLabel: t => (t.endTime ? `${t.time}–${t.endTime}` : t.time),
     /** "Dziś", "Jutro", "za 3 dni", "5 dni temu"… */
     relDay(s) {
       const n = diffDays(today(), s);

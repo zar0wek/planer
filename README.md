@@ -41,7 +41,7 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - edycja: nazwa, dzień, godzina, notatka; usuwanie z opcją **Cofnij**
 
 **Listy**
-- trzy rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem) i *Zwykła lista*
+- cztery rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem), *Plan wyjazdu* (podzielony na dni) i *Zwykła lista*
 - szybkie dodawanie z ilością: `mleko 2`, `2x mleko`, `mąka 1kg`, `jajka 10 szt`
 - szybkie usuwanie: **✕** po prawej stronie pozycji (z opcją **Cofnij**); dotknięcie nazwy otwiera edycję
 - automatyczny dział (Nabiał, Pieczywo, Chemia…), a ręczna zmiana działu jest zapamiętywana dla produktu
@@ -56,6 +56,9 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - **pakowanie:** nowa lista od razu wypełnia się rzeczami z szablonu (z opcją Cofnij); kategorie (dokumenty, ubrania, kosmetyki,
   leki, elektronika) rozpoznają się same. Szablon jest jeden, wspólny; w menu listy: „Dodaj brakujące rzeczy z szablonu”,
   „Zapisz tę listę jako szablon”, „Edytuj szablon”. „Odznacz wszystko” przydaje się przy pakowaniu w drogę powrotną
+- **plan wyjazdu:** karty dni z tytułem (np. miejsce) i punktami planu; `10:00 muzeum` ustawia godzinę, a punkty układają się według godzin.
+  Dni można dodawać i usuwać (punkty usuniętego dnia trafiają do „Pomysłów”), data pierwszego dnia jest opcjonalna.
+  Punkt ma też notatkę; w edycji przenosi się go do innego dnia
 
 **Ogólne:** motyw w pastelowym różu (kolory w zmiennych CSS na początku `style.css`), tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
@@ -72,6 +75,7 @@ js/
   parse.js            „inteligentne” wpisywanie: godzina w zadaniu, ilość w produkcie, dział sklepu
   store.js            STAN + ZAPIS: jedyne miejsce, które zmienia dane (localStorage)
   views/day.js        widok Dzień
+  views/trip.js       treść planu wyjazdu (dni, punkty, pomysły); używa jej views/lists.js
   views/lists.js      widok Listy (przegląd + szczegóły listy)
   app.js              router (#/dzien/2026-12-24, #/listy/<id>, #/listy/<id>/tydzien), zdarzenia, okna, toasty, PWA
 ```
@@ -93,9 +97,11 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
 {
   version: 1,
   tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt }],
-  lists:  [{ id, name, kind: 'shopping' | 'packing' | 'checklist', createdAt,
+  lists:  [{ id, name, kind: 'shopping' | 'packing' | 'trip' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
-             items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }] }],
+             items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }],
+             // tylko kind 'trip': start: '2026-12-26' | '', days: ['Kraków', ''] (tytuły dni), a w items: time, endTime, note
+          }],
   memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } },  // podpowiedzi i działy
   recipes: { 'spaghetti': { name: 'Spaghetti', items: [{ name: 'Makaron', qty: '' }], count, last } },  // zapamiętane dania
   packing: [{ name: 'Paszport', qty: '', category: 'dokumenty' }]  // szablon pakowania

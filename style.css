@@ -326,6 +326,16 @@ h1, h2, h3 { margin: 0; }
 .meal-add { display: flex; align-items: center; padding-left: 6px; border-top: 1px solid var(--line); }
 .meal-add::before { content: "+"; flex: none; width: 44px; text-align: center; font-size: 20px; font-weight: 600; color: var(--accent-text); }
 .meal-add input { flex: 1; min-width: 0; padding: 12px 14px 12px 2px; border: 0; background: transparent; outline: none; }
+/* Plan wyjazdu: te same karty dni co plan tygodnia */
+.trip-head { padding-right: 0; }
+.trip-head .meal-day-name { width: 92px; }
+.trip-head .meal-day-name small { text-transform: none; letter-spacing: 0; }
+.trip-head .row-del { margin-left: -10px; }
+.trip-ideas { margin: 6px 0; font-size: 15px; font-weight: 750; }
+.trip-ideas small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.field-row.trip-fields { display: none; }
+.sheet-form:has([name="kind"][value="trip"]:checked) .field-row.trip-fields { display: flex; }
+
 /* Zapamiętane dania (okno z menu listy) */
 .sheet-note { margin: 0 0 12px; }
 .recipes { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
