@@ -41,7 +41,7 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - edycja: nazwa, dzień, godzina, notatka; usuwanie z opcją **Cofnij**
 
 **Listy**
-- wiele list: *Zakupy* (z działami sklepu) albo *Zwykła lista* (np. na wyjazd)
+- trzy rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem) i *Zwykła lista*
 - szybkie dodawanie z ilością: `mleko 2`, `2x mleko`, `mąka 1kg`, `jajka 10 szt`
 - automatyczny dział (Nabiał, Pieczywo, Chemia…), a ręczna zmiana działu jest zapamiętywana dla produktu
 - podpowiedzi często kupowanych produktów, sekcja „W koszyku”, „Wyczyść”, „Odznacz wszystko”
@@ -52,6 +52,9 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - **zapamiętane dania:** składniki dodane pod obiadem (np. „Spaghetti”) zapamiętują się dla tego dania; gdy następnym razem
   wpiszesz to danie w dniu bez składników, dodadzą się same (z opcją Cofnij). Nazwy dań podpowiadają się przy wpisywaniu.
   Pamięć tylko dopisuje składniki; przegląd i usuwanie: menu listy → „Zapamiętane dania”
+- **pakowanie:** nowa lista od razu wypełnia się rzeczami z szablonu (z opcją Cofnij); kategorie (dokumenty, ubrania, kosmetyki,
+  leki, elektronika) rozpoznają się same. Szablon jest jeden, wspólny; w menu listy: „Dodaj brakujące rzeczy z szablonu”,
+  „Zapisz tę listę jako szablon”, „Edytuj szablon”. „Odznacz wszystko” przydaje się przy pakowaniu w drogę powrotną
 
 **Ogólne:** motyw w pastelowym różu (kolory w zmiennych CSS na początku `style.css`), tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
@@ -89,11 +92,12 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
 {
   version: 1,
   tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt }],
-  lists:  [{ id, name, kind: 'shopping' | 'checklist', createdAt,
+  lists:  [{ id, name, kind: 'shopping' | 'packing' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
              items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }] }],
   memory: { 'mleko': { name: 'Mleko', category: 'nabial', count: 7, last } },  // podpowiedzi i działy
-  recipes: { 'spaghetti': { name: 'Spaghetti', items: [{ name: 'Makaron', qty: '' }], count, last } }  // zapamiętane dania
+  recipes: { 'spaghetti': { name: 'Spaghetti', items: [{ name: 'Makaron', qty: '' }], count, last } },  // zapamiętane dania
+  packing: [{ name: 'Paszport', qty: '', category: 'dokumenty' }]  // szablon pakowania
 }
 ```
 

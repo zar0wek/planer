@@ -15,10 +15,25 @@ const Store = (() => {
   const emptyMeals = () => Array(7).fill('');
   const isDay = d => Number.isInteger(d) && d >= 0 && d < 7;
 
+  // Rodzaje list: zakupy (działy, plan tygodnia), pakowanie (kategorie, szablon), zwykła lista.
+  const KINDS = ['shopping', 'packing', 'checklist'];
+  const listKind = k => (KINDS.includes(k) ? k : 'shopping');
+
+  const PACKING_CATS = Parse.categoriesFor('packing');
+  // Szablon na start — użytkownik zmienia go w aplikacji (menu listy → „Edytuj szablon”).
+  const defaultPacking = () => [
+    'Dowód osobisty', 'Karta płatnicza', 'Gotówka', 'Bilety', 'Klucze',
+    'Bielizna', 'Skarpetki', 'Koszulki', 'Spodnie', 'Bluza', 'Kurtka', 'Piżama', 'Buty',
+    'Szczoteczka do zębów', 'Pasta do zębów', 'Dezodorant', 'Szampon', 'Żel pod prysznic', 'Ręcznik',
+    'Leki', 'Plastry',
+    'Telefon', 'Ładowarka do telefonu', 'Powerbank', 'Słuchawki',
+    'Butelka na wodę',
+  ].map(name => ({ name, qty: '', category: Parse.category(name, PACKING_CATS) }));
+
   const newList = (name, kind) => ({
-    id: U.uid(), name, kind: kind === 'checklist' ? 'checklist' : 'shopping', items: [], meals: emptyMeals(), createdAt: Date.now(),
+    id: U.uid(), name, kind: listKind(kind), items: [], meals: emptyMeals(), createdAt: Date.now(),
   });
-  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {} });
+  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {}, packing: defaultPacking() });
 
   /** Klucz zapamiętanego dania: „ Spaghetti  Bolognese” i „spaghetti bolognese” to to samo danie. */
   const recipeKey = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -44,15 +59,15 @@ const Store = (() => {
       lists: raw.lists
         .filter(l => l && l.id && typeof l.name === 'string')
         .map(l => ({
-          id: String(l.id), name: l.name, kind: l.kind === 'checklist' ? 'checklist' : 'shopping',
+          id: String(l.id), name: l.name, kind: listKind(l.kind),
           createdAt: +l.createdAt || Date.now(),
           meals: emptyMeals().map((_, d) => str(Array.isArray(l.meals) ? l.meals[d] : '').slice(0, 120)),
           items: (Array.isArray(l.items) ? l.items : [])
             .filter(i => i && i.id && typeof i.name === 'string')
             .map(i => ({
               id: String(i.id), name: i.name, qty: str(i.qty),
-              category: l.kind === 'checklist' ? null : Parse.categoryById(i.category).id,
-              day: l.kind !== 'checklist' && isDay(i.day) ? i.day : null,
+              category: l.kind === 'checklist' ? null : Parse.categoryById(i.category, Parse.categoriesFor(listKind(l.kind))).id,
+              day: listKind(l.kind) === 'shopping' && isDay(i.day) ? i.day : null,
               done: !!i.done, addedAt: +i.addedAt || Date.now(), doneAt: i.doneAt || null,
             })),
         })),
@@ -67,6 +82,12 @@ const Store = (() => {
             .map(x => ({ name: x.name, qty: str(x.qty) })),
           count: +r.count || 0, last: +r.last || 0,
         }])),
+      // Szablon pakowania. Brak pola = dane sprzed tej funkcji → szablon na start; pusta tablica = celowo opróżniony.
+      packing: Array.isArray(raw.packing)
+        ? raw.packing
+          .filter(x => x && typeof x.name === 'string' && x.name.trim())
+          .map(x => ({ name: x.name, qty: str(x.qty), category: Parse.categoryById(x.category, PACKING_CATS).id }))
+        : defaultPacking(),
     };
   }
 
@@ -119,6 +140,16 @@ const Store = (() => {
     if (bump) { m.count += 1; m.last = Date.now(); }
   }
 
+  const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const inTemplate = name => state.packing.find(x => sameName(x.name, name));
+
+  /** Kategoria nowej pozycji: najpierw to, co użytkownik już wybrał, potem zgadywanie po nazwie. */
+  function guessCategory(kind, name) {
+    if (kind === 'shopping') return state.memory[name.toLowerCase()]?.category || Parse.category(name);
+    if (kind === 'packing') return inTemplate(name)?.category || Parse.category(name, PACKING_CATS);
+    return null;
+  }
+
   /**
    * Dodaje pozycję (albo przywraca / aktualizuje istniejącą o tej samej nazwie w tym samym dniu).
    * Bez zapisu — zapisuje wywołujący.
@@ -135,7 +166,7 @@ const Store = (() => {
     } else {
       item = {
         id: U.uid(), name, qty,
-        category: shopping ? (state.memory[key]?.category || Parse.category(name)) : null,
+        category: guessCategory(l.kind, name),
         day, done: false, addedAt: Date.now(), doneAt: null,
       };
       l.items.push(item);
@@ -323,6 +354,37 @@ const Store = (() => {
     },
     deleteRecipe(key) {
       delete state.recipes[key];
+      commit();
+    },
+
+    /* ---------- szablon pakowania ---------- */
+    packingTemplate: () => state.packing,
+    /** Dokłada z szablonu rzeczy, których jeszcze nie ma na liście (spakowanych nie rusza); zwraca ich liczbę. */
+    fillFromTemplate(listId) {
+      const l = findList(listId);
+      if (!l || l.kind !== 'packing') return 0;
+      const missing = state.packing.filter(x => !l.items.some(i => sameName(i.name, x.name)));
+      if (!missing.length) return 0;
+      missing.forEach(x => putItem(l, x.name, x.qty, null));
+      commit();
+      return missing.length;
+    },
+    /** Zastępuje szablon zawartością listy (także spakowanymi rzeczami). */
+    saveAsTemplate(listId) {
+      const l = findList(listId);
+      if (!l || l.kind !== 'packing' || !l.items.length) return;
+      state.packing = l.items.map(({ name, qty, category }) => ({ name, qty, category }));
+      commit();
+    },
+    addToTemplate(text) {
+      const { name, qty } = Parse.item(text);
+      if (!name) return;
+      const known = inTemplate(name);
+      if (known) { if (qty) known.qty = qty; } else state.packing.push({ name, qty, category: Parse.category(name, PACKING_CATS) });
+      commit();
+    },
+    removeFromTemplate(name) {
+      state.packing = state.packing.filter(x => x.name !== name);
       commit();
     },
 

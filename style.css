@@ -379,6 +379,8 @@ dialog.sheet::backdrop { background: rgba(10, 12, 16, .42); }
 .qty-field { flex: 1; max-width: 130px; }
 
 .seg { border: 0; padding: 0; margin: 0 0 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.empty .btn { margin-top: 12px; }
+.seg.stack { grid-template-columns: 1fr; }
 .seg legend { font-size: 13px; font-weight: 650; color: var(--muted); margin-bottom: 6px; padding: 0; }
 .seg label { position: relative; }
 .seg input { position: absolute; opacity: 0; }

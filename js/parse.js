@@ -14,14 +14,26 @@ const Parse = (() => {
     { id: 'chemia', name: 'Chemia i higiena', icon: '🧴', stems: ['papier', 'płyn', 'proszek', 'proszk', 'mydł', 'szampon', 'żel', 'pasta do', 'szczoteczk', 'gąbk', 'work', 'ręcznik', 'dezodorant', 'chusteczk', 'serwet', 'tabletk', 'kapsułk', 'odżywk', 'krem', 'pieluch', 'podpask', 'tampon', 'foli', 'zmywak', 'wacik', 'patyczk', 'żarówk', 'bateri'] },
     { id: 'inne', name: 'Inne', icon: '📦', stems: [] },
   ];
-  const BY_ID = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
+
+  // Kategorie listy do pakowania (kolejność = kolejność na liście).
+  const PACKING = [
+    { id: 'dokumenty', name: 'Dokumenty i pieniądze', icon: '🛂', stems: ['dowód', 'dowod', 'paszport', 'bilet', 'kart', 'gotówk', 'portfel', 'pieniąd', 'prawo jazdy', 'dokument', 'rezerwacj', 'ubezpiecz', 'polis', 'ekuz', 'wiza$', 'wizy$', 'klucz', 'walut'] },
+    { id: 'ubrania', name: 'Ubrania i buty', icon: '👕', stems: ['ubra', 'majt', 'bieliz', 'bokserk', 'slip', 'biustonosz', 'stanik', 'skarpet', 'rajstop', 'spodni', 'spodenk', 'szort', 'jeans', 'dżins', 'legins', 'dres', 'koszul', 't shirt', 'bluz', 'swet', 'kurtk', 'płaszcz', 'marynark', 'garnitur', 'krawat', 'sukien', 'spódnic', 'piżam', 'strój', 'stroj', 'kąpielówk', 'but$', 'buty$', 'butów$', 'trampk', 'adidas', 'klapk', 'japonk', 'sandał', 'kapc', 'czapk', 'kapelusz', 'szalik', 'rękawic', 'pasek', 'okular'] },
+    { id: 'kosmetyki', name: 'Kosmetyki i higiena', icon: '🧴', stems: ['kosmety', 'szczot', 'pasta do', 'nić dent', 'szampon', 'odżywk', 'żel', 'mydł', 'dezodorant', 'antyperspirant', 'krem', 'balsam', 'perfum', 'makijaż', 'tusz', 'pomadk', 'lakier', 'pilnik', 'grzebie', 'maszynk', 'golar', 'golen', 'ręcznik', 'chusteczk', 'papier toalet', 'wacik', 'patyczk', 'podpask', 'tampon', 'soczewk', 'płyn', 'suszark', 'prostownic', 'pęset'] },
+    { id: 'zdrowie', name: 'Leki i apteczka', icon: '💊', stems: ['leki$', 'lek$', 'leków$', 'tabletk', 'plaster', 'plastr', 'apteczk', 'termometr', 'witamin', 'probioty', 'syrop', 'maść', 'maści', 'bandaż', 'na komary', 'na kleszcze'] },
+    { id: 'elektronika', name: 'Elektronika', icon: '🔌', stems: ['ładowar', 'telefon', 'laptop', 'komputer', 'powerbank', 'power bank', 'słuchawk', 'kabel', 'kabl', 'aparat', 'adapter', 'przejściówk', 'przedłużacz', 'tablet$', 'czytnik', 'kindle', 'zegarek', 'bateri', 'pendrive', 'karta pamięci', 'mysz', 'konsol', 'kamer', 'gopro', 'głośnik'] },
+    { id: 'inne', name: 'Inne', icon: '🎒', stems: ['karty do'] },
+  ];
+
+  /** Zestaw kategorii dla rodzaju listy; zwykła lista nie ma kategorii (null). */
+  const categoriesFor = kind => ({ shopping: CATEGORIES, packing: PACKING })[kind] || null;
 
   /**
    * Zgaduje dział po początkach słów. Rdzeń "por$" musi pasować do całego słowa, a "pasta do" to fraza.
    * Wygrywa fraza, potem dopasowanie we wcześniejszym słowie (zwykle to rzeczownik: "Sos pomidorowy" → spiżarnia,
    * "Jogurt truskawkowy" → nabiał), a w tym samym słowie — najdłuższy rdzeń ("serwetki" → chemia, nie nabiał).
    */
-  function category(name) {
+  function category(name, categories = CATEGORIES) {
     const words = name.toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
     const text = ` ${words.join(' ')}`;
     // Gdzie pasuje rdzeń: fraza → -1 (przed każdym słowem), słowo → jego numer, brak → null.
@@ -31,7 +43,7 @@ const Parse = (() => {
       return i < 0 ? null : i;
     };
     let best = 'inne', bestPos = Infinity, bestLen = 0;
-    for (const c of CATEGORIES) {
+    for (const c of categories) {
       for (const stem of c.stems) {
         const pos = matchPos(stem);
         if (pos === null) continue;
@@ -102,5 +114,8 @@ const Parse = (() => {
     return { name: name ? U.cap(name) : '', qty };
   }
 
-  return { CATEGORIES, categoryById: id => BY_ID[id] || BY_ID.inne, category, task, item };
+  /** Kategoria o danym id, a gdy nie ma takiej w zestawie — „Inne” (zawsze ostatnia). */
+  const categoryById = (id, categories = CATEGORIES) => categories.find(c => c.id === id) || categories.at(-1);
+
+  return { categoriesFor, categoryById, category, task, item };
 })();

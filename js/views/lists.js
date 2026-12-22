@@ -4,6 +4,7 @@
  * Lista zakupów ma dwa tryby: „Cała lista” (pogrupowana po działach sklepu, #/listy/<id>)
  * i „Plan tygodnia” (#/listy/<id>/tydzien): dni z polem na obiad i składnikami pod spodem.
  * Składniki z planu to zwykłe pozycje tej samej listy z ustawionym dniem — widać je też na całej liście.
+ * Lista do pakowania ma kategorie (dokumenty, ubrania…) i wspólny szablon, z którego wypełnia się nową listę.
  */
 const ListsView = (() => {
   const esc = U.esc;
@@ -16,7 +17,31 @@ const ListsView = (() => {
   const todayIdx = () => (new Date().getDay() + 6) % 7;
 
   const isShopping = l => l.kind === 'shopping';
-  const doneLabel = l => (isShopping(l) ? 'W koszyku' : 'Zrobione');
+  const isPacking = l => l.kind === 'packing';
+
+  // Teksty i ikony zależne od rodzaju listy.
+  const KINDS = {
+    shopping: {
+      icon: '🛒', emptyIcon: '🧺', open: 'do kupienia', done: 'W koszyku', allDone: 'Wszystko kupione',
+      placeholder: 'Dodaj produkt, np. mleko 2', category: 'Dział',
+      emptyText: 'Wpisz np. „mleko 2” albo „2 kg ziemniaków” — ilość i dział zostaną rozpoznane automatycznie.',
+      shareHint: 'Np. do kogoś, kto idzie na zakupy', uncheckHint: 'Użyj listy ponownie (np. stałe zakupy)',
+    },
+    packing: {
+      icon: '🧳', emptyIcon: '🧳', open: 'do spakowania', done: 'Spakowane', allDone: 'Wszystko spakowane',
+      placeholder: 'Dodaj rzecz, np. skarpetki 5', category: 'Kategoria',
+      emptyText: 'Wstaw rzeczy z szablonu albo wpisz własne powyżej.',
+      shareHint: 'Np. do kogoś, z kim jedziesz', uncheckHint: 'Np. żeby spakować się w drogę powrotną',
+    },
+    checklist: {
+      icon: '☑️', emptyIcon: '📝', open: 'do zrobienia', done: 'Zrobione', allDone: 'Wszystko zrobione',
+      placeholder: 'Dodaj pozycję…',
+      emptyText: 'Dodaj pierwszą pozycję powyżej.',
+      shareHint: 'Jako zwykły tekst', uncheckHint: 'Użyj listy ponownie',
+    },
+  };
+  const textsOf = l => KINDS[l.kind];
+  const things = n => `${n} ${U.plural(n, 'rzecz', 'rzeczy', 'rzeczy')}`;
   const listHash = (id, m = 'all') => `#/listy/${encodeURIComponent(id)}${m === 'week' ? '/tydzien' : ''}`;
 
   /* ---------------- przegląd ---------------- */
@@ -24,13 +49,14 @@ const ListsView = (() => {
   function card(l) {
     const open = l.items.filter(i => !i.done).length;
     const done = l.items.length - open;
+    const t = textsOf(l);
     let meta;
     if (!l.items.length) meta = 'Pusta lista';
-    else if (!open) meta = isShopping(l) ? 'Wszystko kupione ✓' : 'Wszystko zrobione ✓';
-    else meta = `${open} ${isShopping(l) ? 'do kupienia' : 'do zrobienia'}${done ? ` · ${done} ${doneLabel(l).toLowerCase()}` : ''}`;
+    else if (!open) meta = `${t.allDone} ✓`;
+    else meta = `${open} ${t.open}${done ? ` · ${done} ${t.done.toLowerCase()}` : ''}`;
     const pct = l.items.length ? Math.round((done / l.items.length) * 100) : 0;
     return `<li><a class="list-card" href="#/listy/${encodeURIComponent(l.id)}">
-      <span class="list-icon" aria-hidden="true">${isShopping(l) ? '🛒' : '☑️'}</span>
+      <span class="list-icon" aria-hidden="true">${t.icon}</span>
       <span class="list-info">
         <span class="list-name">${esc(l.name)}</span>
         <span class="list-meta">${meta}</span>
@@ -51,7 +77,7 @@ const ListsView = (() => {
         ? `<ul class="cards">${lists.map(card).join('')}</ul>`
         : `<div class="empty"><div class="empty-icon" aria-hidden="true">🛒</div>
             <p><strong>Nie masz jeszcze żadnej listy.</strong></p>
-            <p class="muted">Utwórz listę zakupów albo zwykłą listę rzeczy do zrobienia.</p></div>`}
+            <p class="muted">Utwórz listę zakupów, listę do pakowania albo zwykłą listę.</p></div>`}
     `;
   }
 
@@ -72,8 +98,9 @@ const ListsView = (() => {
   function openGroups(l) {
     const open = l.items.filter(i => !i.done);
     if (!open.length) return '';
-    if (!isShopping(l)) return `<section class="block"><ul class="rows">${open.map(i => itemRow(i)).join('')}</ul></section>`;
-    return Parse.CATEGORIES.map(c => {
+    const categories = Parse.categoriesFor(l.kind);
+    if (!categories) return `<section class="block"><ul class="rows">${open.map(i => itemRow(i)).join('')}</ul></section>`;
+    return categories.map(c => {
       const items = open.filter(i => (i.category || 'inne') === c.id);
       if (!items.length) return '';
       return `<section class="block">
@@ -134,11 +161,12 @@ const ListsView = (() => {
   function fullList(l, hasSuggestions) {
     const done = l.items.filter(i => i.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
     const open = l.items.length - done.length;
-    const shopping = isShopping(l);
+    const t = textsOf(l);
+    const inTemplate = Store.packingTemplate().length;
     return `
       <form class="composer" data-form="add-item" autocomplete="off">
         <input id="itemInput" name="name" data-draft ${hasSuggestions ? 'list="itemSuggest"' : ''} maxlength="120" enterkeyhint="done"
-          placeholder="${shopping ? 'Dodaj produkt, np. mleko 2' : 'Dodaj pozycję…'}" aria-label="Nowa pozycja">
+          placeholder="${t.placeholder}" aria-label="Nowa pozycja">
         <button class="btn primary" type="submit">Dodaj</button>
       </form>
 
@@ -146,18 +174,21 @@ const ListsView = (() => {
 
       ${!l.items.length ? `
         <div class="empty">
-          <div class="empty-icon" aria-hidden="true">${shopping ? '🧺' : '📝'}</div>
+          <div class="empty-icon" aria-hidden="true">${t.emptyIcon}</div>
           <p><strong>Lista jest pusta.</strong></p>
-          <p class="muted">${shopping ? 'Wpisz np. „mleko 2” albo „2 kg ziemniaków” — ilość i dział zostaną rozpoznane automatycznie.' : 'Dodaj pierwszą pozycję powyżej.'}</p>
+          <p class="muted">${t.emptyText}</p>
+          ${isPacking(l) && inTemplate ? `<button class="btn primary" data-action="fill-template">Wstaw szablon (${things(inTemplate)})</button>` : ''}
         </div>` : ''}
 
-      ${l.items.length && !open ? `<p class="all-done-note">${shopping ? 'Wszystko kupione 🎉' : 'Wszystko zrobione 🎉'}</p>` : ''}
+      ${l.items.length && !open ? `<p class="all-done-note">${t.allDone} 🎉</p>` : ''}
 
       ${done.length ? `
         <section class="block done-block">
           <div class="block-head">
-            <h2 class="block-title">${doneLabel(l)} <span class="count">${done.length}</span></h2>
-            <button class="link" data-action="clear-done">Wyczyść</button>
+            <h2 class="block-title">${t.done} <span class="count">${done.length}</span></h2>
+            ${isPacking(l) // spakowanych rzeczy nie usuwamy — przydadzą się przy powrocie
+              ? '<button class="link" data-action="uncheck-all">Odznacz wszystko</button>'
+              : '<button class="link" data-action="clear-done">Wyczyść</button>'}
           </div>
           <ul class="rows">${done.map(i => itemRow(i, true)).join('')}</ul>
         </section>` : ''}
@@ -185,11 +216,12 @@ const ListsView = (() => {
       title: 'Nowa lista',
       html: `
         <label class="field"><span>Nazwa</span>
-          <input name="name" maxlength="60" placeholder="np. Biedronka, Na wyjazd, Prezenty" required></label>
-        <fieldset class="seg">
+          <input name="name" maxlength="60" placeholder="np. Biedronka, Weekend w górach" required></label>
+        <fieldset class="seg stack">
           <legend>Rodzaj</legend>
           <label><input type="radio" name="kind" value="shopping" checked><span>🛒 Zakupy<small>z działami sklepu</small></span></label>
-          <label><input type="radio" name="kind" value="checklist"><span>☑️ Zwykła lista<small>np. do spakowania</small></span></label>
+          <label><input type="radio" name="kind" value="packing"><span>🧳 Pakowanie<small>od razu wypełniona rzeczami z szablonu</small></span></label>
+          <label><input type="radio" name="kind" value="checklist"><span>☑️ Zwykła lista<small>np. prezenty, sprawy do załatwienia</small></span></label>
         </fieldset>
         <div class="sheet-actions"><span class="spacer"></span>
           <button type="button" class="btn ghost" data-sheet="close">Anuluj</button>
@@ -199,6 +231,7 @@ const ListsView = (() => {
         if (!name) return false;
         const l = Store.addList(name, fd.get('kind'));
         App.navigate(`#/listy/${encodeURIComponent(l.id)}`);
+        if (isPacking(l)) fillFromTemplate(l.id);
       },
     });
   }
@@ -207,6 +240,7 @@ const ListsView = (() => {
     const l = Store.list(listId);
     const i = l?.items.find(x => x.id === itemId);
     if (!i) return;
+    const categories = Parse.categoriesFor(l.kind);
     App.sheet({
       title: 'Edytuj pozycję',
       html: `
@@ -214,10 +248,10 @@ const ListsView = (() => {
           <label class="field grow"><span>Nazwa</span><input name="name" value="${esc(i.name)}" maxlength="120" required></label>
           <label class="field qty-field"><span>Ilość</span><input name="qty" value="${esc(i.qty)}" maxlength="20" placeholder="np. 2 kg"></label>
         </div>
-        ${isShopping(l) ? `<label class="field"><span>Dział</span><select name="category">
-          ${Parse.CATEGORIES.map(c => `<option value="${c.id}"${(i.category || 'inne') === c.id ? ' selected' : ''}>${c.icon} ${c.name}</option>`).join('')}
-        </select></label>
-        <label class="field"><span>Dzień w planie tygodnia</span><select name="day">
+        ${categories ? `<label class="field"><span>${textsOf(l).category}</span><select name="category">
+          ${categories.map(c => `<option value="${c.id}"${(i.category || 'inne') === c.id ? ' selected' : ''}>${c.icon} ${c.name}</option>`).join('')}
+        </select></label>` : ''}
+        ${isShopping(l) ? `<label class="field"><span>Dzień w planie tygodnia</span><select name="day">
           <option value="">— bez dnia —</option>
           ${DAYS.map((n, d) => `<option value="${d}"${i.day === d ? ' selected' : ''}>${n}${l.meals[d].trim() ? ` – ${esc(l.meals[d])}` : ''}</option>`).join('')}
         </select></label>` : ''}
@@ -231,10 +265,8 @@ const ListsView = (() => {
         const name = fd.get('name').trim();
         if (!name) return false;
         const patch = { name: U.cap(name), qty: fd.get('qty').trim() };
-        if (isShopping(l)) {
-          patch.category = fd.get('category');
-          patch.day = fd.get('day') === '' ? null : Number(fd.get('day'));
-        }
+        if (categories) patch.category = fd.get('category');
+        if (isShopping(l)) patch.day = fd.get('day') === '' ? null : Number(fd.get('day'));
         Store.updateItem(l.id, i.id, patch);
       },
       onAction(action) {
@@ -250,9 +282,10 @@ const ListsView = (() => {
   function listAsText(l) {
     const open = l.items.filter(i => !i.done);
     const line = i => `• ${i.name}${i.qty ? ` (${i.qty})` : ''}`;
-    if (!isShopping(l)) return [l.name, '', ...open.map(line)].join('\n');
+    const categories = Parse.categoriesFor(l.kind);
+    if (!categories) return [l.name, '', ...open.map(line)].join('\n');
     const parts = [l.name];
-    for (const c of Parse.CATEGORIES) {
+    for (const c of categories) {
       const items = open.filter(i => (i.category || 'inne') === c.id);
       if (items.length) parts.push('', `${c.icon} ${c.name}`, ...items.map(line));
     }
@@ -281,8 +314,11 @@ const ListsView = (() => {
           <button class="btn primary">Zapisz</button>
         </div>
         <div class="menu-list">
-          <button type="button" class="menu-item" data-sheet="share">📤 Wyślij / skopiuj listę<small>Np. do kogoś, kto idzie na zakupy</small></button>
-          <button type="button" class="menu-item" data-sheet="uncheck">↺ Odznacz wszystko<small>Użyj listy ponownie (np. stałe zakupy)</small></button>
+          <button type="button" class="menu-item" data-sheet="share">📤 Wyślij / skopiuj listę<small>${textsOf(l).shareHint}</small></button>
+          <button type="button" class="menu-item" data-sheet="uncheck">↺ Odznacz wszystko<small>${textsOf(l).uncheckHint}</small></button>
+          ${isPacking(l) ? `<button type="button" class="menu-item" data-sheet="fill-template">🧳 Dodaj brakujące rzeczy z szablonu<small>To, co już jest na liście, zostaje bez zmian</small></button>
+          ${l.items.length ? '<button type="button" class="menu-item" data-sheet="save-template">📌 Zapisz tę listę jako szablon<small>Następne listy zaczną się od tych rzeczy</small></button>' : ''}
+          <button type="button" class="menu-item" data-sheet="edit-template">✏️ Edytuj szablon (${Store.packingTemplate().length})<small>Rzeczy, które zabierasz zawsze</small></button>` : ''}
           ${isShopping(l) ? `<button type="button" class="menu-item" data-sheet="recipes">🍝 Zapamiętane dania (${Store.recipes().length})<small>Składniki, które dodają się same po wpisaniu dania</small></button>` : ''}
           ${isShopping(l) ? '<button type="button" class="menu-item" data-sheet="clear-week">🍽 Wyczyść plan tygodnia<small>Usuwa wpisy dni; składniki zostają na liście</small></button>' : ''}
           <button type="button" class="menu-item danger" data-sheet="delete">🗑 Usuń listę</button>
@@ -290,7 +326,15 @@ const ListsView = (() => {
       onSubmit(fd) { Store.renameList(l.id, fd.get('name')); },
       onAction(action) {
         if (action === 'share') { App.closeSheet(); shareList(l); }
-        if (action === 'uncheck') { const snap = Store.snapshot(); Store.uncheckAll(l.id); App.closeSheet(); App.toast('Odznaczono wszystkie pozycje', { undo: snap }); }
+        if (action === 'uncheck') { App.closeSheet(); uncheckAll(l.id); }
+        if (action === 'fill-template') { App.closeSheet(); fillFromTemplate(l.id); }
+        if (action === 'edit-template') templateSheet();
+        if (action === 'save-template') {
+          const snap = Store.snapshot();
+          Store.saveAsTemplate(l.id);
+          App.closeSheet();
+          App.toast(`Zapisano szablon: ${things(l.items.length)}`, { undo: snap });
+        }
         if (action === 'recipes') recipesSheet();
         if (action === 'clear-week') { const snap = Store.snapshot(); Store.clearWeek(l.id); App.closeSheet(); App.toast('Wyczyszczono plan tygodnia', { undo: snap }); }
         if (action === 'delete') {
@@ -305,6 +349,63 @@ const ListsView = (() => {
     });
   }
 
+  function uncheckAll(id) {
+    const snap = Store.snapshot();
+    Store.uncheckAll(id);
+    App.toast('Odznaczono wszystkie pozycje', { undo: snap });
+  }
+
+  /* ---------------- szablon pakowania ---------------- */
+
+  function fillFromTemplate(id) {
+    const snap = Store.snapshot();
+    const n = Store.fillFromTemplate(id);
+    if (n) App.toast(`Dodano z szablonu: ${things(n)}`, { undo: snap });
+    else App.toast(Store.packingTemplate().length ? 'Wszystko z szablonu już jest na liście' : 'Szablon jest pusty');
+  }
+
+  /** Edycja szablonu; istniejących list nie zmienia. */
+  function templateSheet() {
+    const template = Store.packingTemplate();
+    App.sheet({
+      title: 'Szablon pakowania',
+      html: `
+        <p class="muted small sheet-note">Od tych rzeczy zaczyna się każda nowa lista do pakowania. Zmiany nie ruszają list, które już masz.</p>
+        <div class="field-row align-end">
+          <label class="field grow"><span>Dodaj do szablonu</span>
+            <input name="name" maxlength="120" enterkeyhint="done" autocomplete="off" placeholder="np. okulary przeciwsłoneczne"></label>
+          <button class="btn primary">Dodaj</button>
+        </div>
+        <div class="recipes">${Parse.categoriesFor('packing').map(c => {
+          const items = template.filter(x => x.category === c.id);
+          if (!items.length) return '';
+          return `<section class="recipe">
+            <div class="recipe-head"><strong><span aria-hidden="true">${c.icon}</span> ${c.name}</strong></div>
+            <div class="recipe-items">${items.map(x => `
+              <span class="recipe-item">${esc(x.name)}${x.qty ? ` <small>${esc(x.qty)}</small>` : ''}
+                <button type="button" data-sheet="remove" data-name="${esc(x.name)}" aria-label="Usuń z szablonu: ${esc(x.name)}">✕</button></span>`).join('')}
+            </div>
+          </section>`;
+        }).join('')}</div>`,
+      onSubmit(fd) {
+        if (fd.get('name').trim()) {
+          Store.addToTemplate(fd.get('name'));
+          templateSheet();
+          document.querySelector('#sheet input[name=name]').focus();
+        }
+        return false; // okno zostaje otwarte — można dodawać dalej
+      },
+      onAction(action, btn) {
+        if (action !== 'remove') return;
+        Store.removeFromTemplate(btn.dataset.name);
+        // Usuwamy tylko ten element, bez rysowania okna od nowa — lista nie przeskakuje na górę.
+        const section = btn.closest('.recipe');
+        btn.closest('.recipe-item').remove();
+        if (!section.querySelector('.recipe-item')) section.remove();
+      },
+    });
+  }
+
   /* ---------------- zdarzenia ---------------- */
 
   function action(name, el) {
@@ -315,6 +416,8 @@ const ListsView = (() => {
       case 'mode': App.navigate(listHash(listId, el.dataset.mode), { replace: true }); break;
       case 'toggle': Store.toggleItem(listId, id); break;
       case 'edit-item': editItemSheet(id); break;
+      case 'fill-template': fillFromTemplate(listId); break;
+      case 'uncheck-all': uncheckAll(listId); break;
       case 'clear-done': {
         const snap = Store.snapshot();
         Store.clearDone(listId);
