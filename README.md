@@ -43,6 +43,7 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 **Listy**
 - trzy rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem) i *Zwykła lista*
 - szybkie dodawanie z ilością: `mleko 2`, `2x mleko`, `mąka 1kg`, `jajka 10 szt`
+- szybkie usuwanie: **✕** po prawej stronie pozycji (z opcją **Cofnij**); dotknięcie nazwy otwiera edycję
 - automatyczny dział (Nabiał, Pieczywo, Chemia…), a ręczna zmiana działu jest zapamiętywana dla produktu
 - podpowiedzi często kupowanych produktów, sekcja „W koszyku”, „Wyczyść”, „Odznacz wszystko”
 - wysyłanie listy jako tekst (np. SMS-em do osoby, która idzie na zakupy)

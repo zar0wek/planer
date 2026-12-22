@@ -244,6 +244,13 @@ h1, h2, h3 { margin: 0; }
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px;
   padding: 12px 14px 12px 2px; border: 0; background: transparent; text-align: left;
 }
+/* Szybkie usuwanie pozycji listy: „✕” na końcu wiersza */
+.row-del {
+  flex: none; align-self: stretch; width: 44px; min-height: 44px; padding: 0;
+  border: 0; background: transparent; color: var(--muted); font-size: 14px;
+}
+.row-del:hover, .row-del:active { color: var(--danger); }
+.item .row-body { padding-right: 4px; }
 .row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .row-title { overflow-wrap: anywhere; }
 .row-note { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

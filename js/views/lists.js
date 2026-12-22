@@ -92,6 +92,7 @@ const ListsView = (() => {
         ${showDay && i.day !== null ? `<span class="day-tag" title="${DAYS[i.day]}">${DAYS_SHORT[i.day]}</span>` : ''}
         ${i.qty ? `<span class="qty">${esc(i.qty)}</span>` : ''}
       </button>
+      <button class="row-del" data-action="delete-item" aria-label="Usuń: ${esc(i.name)}">✕</button>
     </li>`;
   }
 
@@ -271,12 +272,18 @@ const ListsView = (() => {
       },
       onAction(action) {
         if (action !== 'delete') return;
-        const snap = Store.snapshot();
-        Store.deleteItem(l.id, i.id);
         App.closeSheet();
-        App.toast(`Usunięto „${i.name}”`, { undo: snap });
+        deleteItem(l.id, i.id);
       },
     });
+  }
+
+  function deleteItem(id, itemId) {
+    const i = Store.list(id)?.items.find(x => x.id === itemId);
+    if (!i) return;
+    const snap = Store.snapshot();
+    Store.deleteItem(id, itemId);
+    App.toast(`Usunięto „${i.name}”`, { undo: snap });
   }
 
   function listAsText(l) {
@@ -416,6 +423,7 @@ const ListsView = (() => {
       case 'mode': App.navigate(listHash(listId, el.dataset.mode), { replace: true }); break;
       case 'toggle': Store.toggleItem(listId, id); break;
       case 'edit-item': editItemSheet(id); break;
+      case 'delete-item': deleteItem(listId, id); break;
       case 'fill-template': fillFromTemplate(listId); break;
       case 'uncheck-all': uncheckAll(listId); break;
       case 'clear-done': {
