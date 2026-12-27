@@ -68,6 +68,7 @@ const ListsView = (() => {
         <span class="list-name">${esc(l.name)}</span>
         <span class="list-meta">${meta}</span>
         ${l.items.length ? `<span class="bar thin"><span style="width:${pct}%"></span></span>` : ''}
+        ${open ? `<span class="list-preview">${l.items.filter(i => !i.done).slice(0, 5).map(i => `<span>${esc(i.name)}</span>`).join('')}</span>` : ''}
       </span>
       <span class="chev" aria-hidden="true">›</span>
     </a></li>`;
@@ -147,7 +148,7 @@ const ListsView = (() => {
     return `
       ${blank ? '<p class="week-hint">Wpisz, co gotujesz w danym dniu, a pod spodem — czego do tego potrzeba. Składniki trafią też na całą listę zakupów, a Planer zapamięta je dla tego dania: następnym razem dodadzą się same.</p>' : ''}
       ${mealNames.length ? `<datalist id="mealSuggest">${mealNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : ''}
-      ${DAYS.map((name, d) => {
+      <div class="day-cols">${DAYS.map((name, d) => {
         const items = l.items.filter(i => i.day === d);
         return `<section class="meal-day${d === today ? ' is-today' : ''}">
           <form class="meal-head" data-form="meal" data-day="${d}" autocomplete="off">
@@ -162,7 +163,7 @@ const ListsView = (() => {
               enterkeyhint="done" placeholder="Dodaj składnik…" aria-label="Składnik na: ${name}">
           </form>
         </section>`;
-      }).join('')}
+      }).join('')}</div>
     `;
   }
 
@@ -178,7 +179,7 @@ const ListsView = (() => {
         <button class="btn primary" type="submit">Dodaj</button>
       </form>
 
-      ${openGroups(l)}
+      <div class="cols">${openGroups(l)}</div>
 
       ${!l.items.length ? `
         <div class="empty">

@@ -31,8 +31,12 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 ## Funkcje
 
 **Dzień**
-- pasek tygodnia albo **cały miesiąc** („▾ Cały miesiąc”, wybór zapamiętywany) — kropka pod datą = są zadania
-  (szara = wszystko zrobione); przełączanie dni strzałkami, przesunięciem palca lub klawiszami ←/→
+- pasek tygodnia z kropkami w kolorach kategorii (szara = wszystko zrobione); przełączanie dni strzałkami,
+  przesunięciem palca lub klawiszami ←/→
+- karta **Najbliższe** (tylko dziś): kolejne zadania z godziną i oś czasu od teraz
+- **kategorie z kolorami** (na start Praca, Dom, Zakupy, Zdrowie, Inne): kolorowe kafelki i filtry nad zadaniami;
+  nazwy i kolory zmienia się przyciskiem ✎ albo w ⋯ → Kategorie zadań. Zadanie bez kategorii jest szare
+- dodawanie: na telefonie okrągły **+**, na komputerze pole nad zadaniami
 - szybkie dodawanie: `14:30 dentysta`, `spotkanie o 9:00 z Kasią`, `8 bieganie` (sama liczba = pełna godzina) — godzina ustawi się sama
 - zakresy godzin: `8-16 praca`, `praca 08:00 - 16:00`, `od 8 do 16 praca` → zadanie „08:00–16:00”; w edycji pola **Od** i **Do**
   (sama liczba bez minut liczy się jako godzina tylko na początku, ze słowem „o/od/godz.” albo jako zakres na końcu — „kup 2-3 jabłka” zostaje bez godziny)
@@ -42,6 +46,12 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - **import kalendarza** (⋯ → Importuj kalendarz): pliki `.ics` z Google, Apple, Outlooka albo ZIP z Google; wybór okresu od–do,
   podgląd z odznaczaniem. Wydarzenia cykliczne i kilkudniowe stają się osobnymi zadaniami, miejsce i opis trafiają do notatki,
   przeszłe są od razu zrobione, a ponowny import pomija to, co już jest (przesunięte pokazuje jako „Zmienione”)
+
+**Kalendarz**
+- cały miesiąc i zadania wybranego dnia; na telefonie kropki, na szerokim ekranie nazwy zadań w kratkach
+
+**Komputer** (okno od 900 px): z lewej menu i mały kalendarz; od 1240 px na widoku Dzień także prawa kolumna
+z wybraną listą (można odhaczać i dopisywać) i zadaniami na najbliższe 30 dni
 
 **Listy**
 - cztery rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem), *Plan wyjazdu* (podzielony na dni) i *Zwykła lista*
@@ -68,7 +78,7 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 ## Architektura
 
 ```
-index.html            szkielet: górny pasek, <main id="view">, dolne zakładki, okno (dialog), toast
+index.html            szkielet: górny pasek i zakładki (na komputerze lewa kolumna), <main id="view">, prawa kolumna, „+”, okno (dialog), toast
 style.css             wygląd (zmienne CSS = motyw jasny/ciemny), najpierw telefon, potem komputer
 manifest.webmanifest  dane do instalacji jako aplikacja (nazwa, ikony, kolory)
 sw.js                 service worker: pamięć podręczna plików → działa bez internetu
@@ -78,12 +88,15 @@ js/
   utils.js            daty (zawsze lokalne RRRR-MM-DD), escapowanie HTML, liczba mnoga
   parse.js            „inteligentne” wpisywanie: godzina w zadaniu, ilość w produkcie, dział sklepu
   store.js            STAN + ZAPIS: jedyne miejsce, które zmienia dane (localStorage)
+  views/tasks.js      wspólne dla zadań: kafelek, kropki, siatka miesiąca, pole dodawania, okno zadania i kategorii
   views/day.js        widok Dzień
+  views/calendar.js   widok Kalendarz
+  views/side.js       boczne kolumny na komputerze: mały kalendarz, lista, nadchodzące dni
   views/trip.js       treść planu wyjazdu (dni, punkty, pomysły); używa jej views/lists.js
   views/lists.js      widok Listy (przegląd + szczegóły listy)
   ics.js              czytanie plików .ics i ZIP: strefy czasowe, powtarzanie, wyjątki
   import.js           okno importu kalendarza (okres, podgląd, wybór)
-  app.js              router (#/dzien/2026-12-24, #/listy/<id>, #/listy/<id>/tydzien), zdarzenia, okna, toasty, PWA
+  app.js              router (#/dzien/2026-12-24, #/kalendarz/2026-12-24, #/listy/<id>, #/listy/<id>/tydzien), zdarzenia, okna, toasty, PWA
 ```
 
 Przepływ danych jest jednokierunkowy:
@@ -93,7 +106,8 @@ kliknięcie / wpis → widok woła akcję Store (np. Store.addItem) → Store za
                   → App.render() rysuje aktywny widok od nowa (z zachowaniem fokusu i wpisywanego tekstu)
 ```
 
-Każdy widok to obiekt `{ render(args) → HTML, action(name, el), submit(name, form), input?(name, el), swipe?, key? }`.
+Każdy widok to obiekt `{ render(args) → HTML, action(name, el), submit(name, form), input?(name, el), swipe?, key?, date?(), add?() }`
+(`date` = wybrany dzień dla małego kalendarza, `add` = co robi przycisk „+”).
 Przy przerysowaniu wpisany tekst zachowują tylko pola z atrybutem `data-draft` (pola „dodaj…”).
 Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedna linijka w `VIEWS` w `app.js`.
 
@@ -102,8 +116,9 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
 ```js
 {
   version: 1,
-  tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt,
+  tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, category: 'praca' | '', done, createdAt, doneAt,
              src? }],  // src: identyfikator wydarzenia z importu kalendarza
+  categories: [{ id: 'praca', name: 'Praca', color: 'niebieski' }],  // kolory: CATEGORY_COLORS w store.js i .cat-* w style.css
   lists:  [{ id, name, kind: 'shopping' | 'packing' | 'trip' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
              items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }],
@@ -126,4 +141,4 @@ Synchronizacja między urządzeniami będzie wymagała zmiany tylko w `store.js`
 | **3. Konto i synchronizacja** | te same dane na telefonie i komputerze, **wspólna lista zakupów** z drugą osobą na żywo | Supabase (baza + logowanie + realtime, darmowy plan); localStorage zostaje jako pamięć offline |
 | **4. Przypomnienia** | powiadomienie przed zadaniem | Web Push — na iPhonie działa dla aplikacji dodanej do ekranu (iOS 16.4+); wymaga backendu z etapu 3 |
 | **5. Widget na iPhone** | dzisiejsze zadania / lista zakupów na ekranie głównym | szybko: aplikacja **Scriptable** (widget w JS czyta dane z API Supabase); docelowo: opakowanie w **Capacitor** + widget w Swift (WidgetKit) → wymaga Xcode i konta Apple Developer (99 USD/rok) do App Store |
-| **Pomysły** | zadania cykliczne, widok tygodnia, przeciąganie kolejności, szablony list, Siri przez Skróty, kategorie/kolory zadań | |
+| **Pomysły** | zadania cykliczne, widok tygodnia, przeciąganie kolejności, szablony list, Siri przez Skróty, podzadania z postępem, zadania bez daty („Kiedyś”), wyszukiwarka | |

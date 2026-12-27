@@ -58,7 +58,7 @@ const TripView = (() => {
 
   const body = l => `
     ${l.items.length ? '' : '<p class="week-hint">Wpisz, co robisz danego dnia: atrakcje, dojazd, obiad. Godzina na początku, np. „10:00 muzeum”, ustawi się sama. Rzeczy bez ustalonego dnia dodaj do pomysłów na dole.</p>'}
-    ${l.days.map((title, d) => dayCard(l, title, d)).join('')}
+    <div class="day-cols">${l.days.map((title, d) => dayCard(l, title, d)).join('')}</div>
     <button class="btn ghost wide" data-action="add-day">+ Dodaj dzień</button>
     <section class="meal-day">
       <div class="meal-head"><h2 class="trip-ideas">💡 Pomysły <small>bez ustalonego dnia</small></h2></div>

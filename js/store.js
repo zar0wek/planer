@@ -35,11 +35,27 @@ const Store = (() => {
     'Butelka na wodę',
   ].map(name => ({ name, qty: '', category: Parse.category(name, PACKING_CATS) }));
 
+  /* Kategorie zadań. Kolory mają stałe nazwy (klasy cat-… w style.css), a kategorie zmienia użytkownik. */
+  const CATEGORY_COLORS = [
+    { id: 'niebieski', name: 'Niebieski' }, { id: 'koral', name: 'Koralowy' }, { id: 'zielony', name: 'Zielony' }, { id: 'rozowy', name: 'Różowy' },
+    { id: 'pomarancz', name: 'Pomarańczowy' }, { id: 'fiolet', name: 'Fioletowy' }, { id: 'turkus', name: 'Turkusowy' }, { id: 'zolty', name: 'Żółty' },
+  ];
+  const defaultCategories = () => [
+    { id: 'praca', name: 'Praca', color: 'niebieski' }, { id: 'dom', name: 'Dom', color: 'koral' }, { id: 'zakupy', name: 'Zakupy', color: 'zielony' },
+    { id: 'zdrowie', name: 'Zdrowie', color: 'rozowy' }, { id: 'inne', name: 'Inne', color: 'pomarancz' },
+  ];
+  const cleanCategories = list => list
+    .filter(c => c && typeof c.name === 'string' && c.name.trim())
+    .map(c => ({
+      id: /^[\w-]+$/.test(c.id) ? c.id : U.uid(), name: c.name.trim().slice(0, 30),
+      color: CATEGORY_COLORS.some(x => x.id === c.color) ? c.color : CATEGORY_COLORS[0].id,
+    }));
+
   const newList = (name, kind, { start, days } = {}) => ({
     id: U.uid(), name, kind: listKind(kind), items: [], meals: emptyMeals(), createdAt: Date.now(),
     ...(kind === 'trip' ? tripFields(start, emptyDays(days)) : {}),
   });
-  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {}, packing: defaultPacking() });
+  const emptyState = () => ({ version: 1, tasks: [], lists: [newList('Zakupy', 'shopping')], memory: {}, recipes: {}, packing: defaultPacking(), categories: defaultCategories() });
 
   /** Klucz zapamiętanego dania: „ Spaghetti  Bolognese” i „spaghetti bolognese” to to samo danie. */
   const recipeKey = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase();
@@ -59,7 +75,7 @@ const Store = (() => {
           id: String(t.id), title: t.title, date: t.date,
           time: HM.test(t.time) ? t.time : '',
           endTime: HM.test(t.time) && HM.test(t.endTime) && t.endTime !== t.time ? t.endTime : '',
-          note: str(t.note), done: !!t.done,
+          note: str(t.note), category: str(t.category), done: !!t.done,
           ...(t.src ? { src: String(t.src) } : {}), // identyfikator wydarzenia z importu kalendarza
           createdAt: +t.createdAt || Date.now(), doneAt: t.doneAt || null,
         })),
@@ -97,6 +113,7 @@ const Store = (() => {
             .map(x => ({ name: x.name, qty: str(x.qty) })),
           count: +r.count || 0, last: +r.last || 0,
         }])),
+      categories: Array.isArray(raw.categories) ? cleanCategories(raw.categories) : defaultCategories(),
       // Szablon pakowania. Brak pola = dane sprzed tej funkcji → szablon na start; pusta tablica = celowo opróżniony.
       packing: Array.isArray(raw.packing)
         ? raw.packing
@@ -228,11 +245,11 @@ const Store = (() => {
       return { total, done };
     },
     /** endTime (koniec zakresu, np. 08:00–16:00) ma sens tylko razem z time. */
-    addTask({ title, date, time = '', endTime = '', note = '' }) {
+    addTask({ title, date, time = '', endTime = '', note = '', category = '' }) {
       title = title.trim();
       if (!title || !U.isISO(date)) return null;
       if (!time || endTime === time) endTime = '';
-      const t = { id: U.uid(), title, date, time, endTime, note, done: false, createdAt: Date.now(), doneAt: null };
+      const t = { id: U.uid(), title, date, time, endTime, note, category, done: false, createdAt: Date.now(), doneAt: null };
       state.tasks.push(t);
       commit();
       return t;
@@ -248,7 +265,7 @@ const Store = (() => {
         const old = id && findTask(id);
         if (old) { Object.assign(old, { title, date, time, endTime }); continue; }
         const done = date < today;
-        state.tasks.push({ id: U.uid(), title, date, time, endTime, note, done, src, createdAt: now, doneAt: done ? now : null });
+        state.tasks.push({ id: U.uid(), title, date, time, endTime, note, category: '', done, src, createdAt: now, doneAt: done ? now : null });
       }
       commit();
     },
@@ -272,6 +289,18 @@ const Store = (() => {
     moveTasks(ids, date) {
       const set = new Set(ids);
       state.tasks.forEach(t => { if (set.has(t.id)) t.date = date; });
+      commit();
+    },
+
+    /* ---------- kategorie zadań ---------- */
+    CATEGORY_COLORS,
+    categories: () => state.categories,
+    category: id => (id ? state.categories.find(c => c.id === id) : undefined),
+    /** Zapisuje całą listę; zadania z usuniętej kategorii zostają bez kategorii. */
+    saveCategories(list) {
+      state.categories = cleanCategories(list);
+      const ids = new Set(state.categories.map(c => c.id));
+      state.tasks.forEach(t => { if (!ids.has(t.category)) t.category = ''; });
       commit();
     },
 
