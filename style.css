@@ -1,4 +1,5 @@
-/* ============ Motyw ============ */
+/* ============ Motyw ============
+   Kolor (data-theme) i tryb (data-mode) ustawia na <html> js/theme.js; bez nich: różowy, jasny. */
 :root {
   --bg: #f8f3f3;
   --surface: #ffffff;
@@ -23,28 +24,74 @@
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --tabbar-h: 62px;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141215;
-    --surface: #1e1b20;
-    --surface-2: #27232a;
-    --text: #efeaee;
-    --muted: #a39ba3;
-    --line: #332d35;
-    --accent: #f2a7c4;
-    --accent-strong: #ee9bbb;
-    --accent-text: #f4b2cb;
-    --accent-ink: #3d1026;
-    --accent-soft: #3b2431;
-    --danger: #ff7d69;
-    --warn-bg: #33270f;
-    --warn: #f3b24f;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3);
-  }
+:root[data-mode="dark"] {
+  color-scheme: dark;
+  --bg: #141215;
+  --surface: #1e1b20;
+  --surface-2: #27232a;
+  --text: #efeaee;
+  --muted: #a39ba3;
+  --line: #332d35;
+  --accent: #f2a7c4;
+  --accent-strong: #ee9bbb;
+  --accent-text: #f4b2cb;
+  --accent-ink: #3d1026;
+  --accent-soft: #3b2431;
+  --danger: #ff7d69;
+  --warn-bg: #33270f;
+  --warn: #f3b24f;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3);
 }
+
+/* Pozostałe kolory: te same jasności co róż, obrócony tylko odcień, więc napisy są tak samo czytelne
+   (--accent-text w jasnym jest odrobinę ciemniejszy, żeby trzymać kontrast 4,5:1). */
+:root[data-theme="lawenda"] {
+  --bg: #f5f4f8; --surface-2: #f5f4f9; --text: #1d1c20; --muted: #6d6b72; --line: #e9e6ee;
+  --accent: #c7aff5; --accent-strong: #9d76db; --accent-text: #7248ad; --accent-ink: #33204f; --accent-soft: #f0e9fe;
+}
+:root[data-mode="dark"][data-theme="lawenda"] {
+  --bg: #131216; --surface: #1d1b21; --surface-2: #26232b; --text: #ecebf0; --muted: #9f9ca6; --line: #312e37;
+  --accent: #cab3f5; --accent-strong: #c2a8f2; --accent-text: #d0bcf6; --accent-ink: #291941; --accent-soft: #2f283e;
+}
+:root[data-theme="niebieski"] {
+  --bg: #f2f5f8; --surface-2: #f2f5f9; --text: #1a1d20; --muted: #676d72; --line: #e3e9ef;
+  --accent: #8ac3fd; --accent-strong: #3992e5; --accent-text: #0065af; --accent-ink: #002d54; --accent-soft: #e0efff;
+}
+:root[data-mode="dark"][data-theme="niebieski"] {
+  --bg: #111316; --surface: #191d21; --surface-2: #20252c; --text: #e8ecf1; --muted: #979fa7; --line: #293038;
+  --accent: #91c6fc; --accent-strong: #82bdf9; --accent-text: #9fcdfc; --accent-ink: #002446; --accent-soft: #1c2e40;
+}
+:root[data-theme="mieta"] {
+  --bg: #f1f6f3; --surface-2: #f1f6f4; --text: #191e1b; --muted: #666e6a; --line: #e2eae6;
+  --accent: #7ad2ad; --accent-strong: #10a77a; --accent-text: #037554; --accent-ink: #003624; --accent-soft: #ddf3e9;
+}
+:root[data-mode="dark"][data-theme="mieta"] {
+  --bg: #101412; --surface: #181e1b; --surface-2: #1f2723; --text: #e7edea; --muted: #96a19c; --line: #28322d;
+  --accent: #83d4b1; --accent-strong: #70cda7; --accent-text: #94dabb; --accent-ink: #002b1c; --accent-soft: #173327;
+}
+:root[data-theme="brzoskwinia"] {
+  --bg: #f7f4f1; --surface-2: #f8f4f1; --text: #201b19; --muted: #716a66; --line: #eee6e1;
+  --accent: #f0ac7d; --accent-strong: #d2711c; --accent-text: #964d05; --accent-ink: #472000; --accent-soft: #fde9dc;
+}
+:root[data-mode="dark"][data-theme="brzoskwinia"] {
+  --bg: #151210; --surface: #201b18; --surface-2: #2a231e; --text: #f0ebe7; --muted: #a69c96; --line: #362d28;
+  --accent: #f1b085; --accent-strong: #eda574; --accent-text: #f3ba94; --accent-ink: #3a1900; --accent-soft: #3c2718;
+}
+
+/* Czarny: czarne akcenty z białym napisem. Na ciemnym tle czerń by zniknęła, więc wypełnienia są tam
+   ciemnoszare, a drobne elementy (kropki, tekst akcentu) jaśniejsze, żeby pozostały widoczne. */
+:root[data-theme="czarny"] {
+  --bg: #f5f5f6; --surface-2: #f4f4f5; --text: #1a1a1c; --muted: #6b6b70; --line: #e6e6e9;
+  --accent: #1c1c1f; --accent-strong: #1c1c1f; --accent-text: #1c1c1f; --accent-ink: #ffffff; --accent-soft: #e9e9ec;
+}
+:root[data-mode="dark"][data-theme="czarny"] {
+  --bg: #121214; --surface: #1c1c1f; --surface-2: #27272b; --text: #f0f0f2; --muted: #a0a0a6; --line: #323236;
+  --accent: #55555d; --accent-strong: #8e8e96; --accent-text: #d6d6db; --accent-ink: #ffffff; --accent-soft: #34343a;
+}
+:root[data-theme="czarny"] .toast-btn { color: #ffffff; }
 
 /* ============ Podstawy ============ */
 * { box-sizing: border-box; }
@@ -306,6 +353,17 @@ h1, h2, h3 { margin: 0; }
 }
 .view-tabs button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 
+/* Okno „Wygląd” */
+.view-tabs.modes { grid-template-columns: 1fr 1fr 1fr; margin: 0 0 18px; }
+.sheet-label { margin: 0 0 6px; font-size: 13px; font-weight: 650; color: var(--muted); }
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.swatch {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px;
+  border: 1.5px solid var(--line); border-radius: 12px; background: transparent; font-size: 14px; font-weight: 650;
+}
+.swatch span { width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 1px color-mix(in srgb, var(--muted) 45%, transparent); }
+.swatch[aria-pressed="true"] { border-color: var(--accent-strong); background: var(--accent-soft); }
+
 /* Plan tygodnia: karta dnia = obiad + składniki */
 .week-hint { margin: 14px 4px 0; font-size: 14px; color: var(--muted); }
 .meal-day {
@@ -436,7 +494,7 @@ dialog.sheet::backdrop { background: rgba(10, 12, 16, .42); }
 }
 .toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
 .toast span { flex: 1; }
-.toast-btn { border: 0; border-radius: 10px; padding: 6px 12px; background: rgba(255, 255, 255, .12); color: #f6b3cc; font-weight: 750; }
+.toast-btn { border: 0; border-radius: 10px; padding: 6px 12px; background: rgba(255, 255, 255, .12); color: var(--accent); font-weight: 750; }
 @media (min-width: 720px) { .toast { bottom: 96px; } }
 
 @media (prefers-reduced-motion: reduce) {

@@ -110,6 +110,7 @@ const App = (() => {
       title: 'Więcej',
       html: `
         <div class="menu-list">
+          <button type="button" class="menu-item" data-sheet="theme">🎨 Wygląd<small>Kolor oraz tryb jasny lub ciemny</small></button>
           <button type="button" class="menu-item" data-sheet="install">📱 Jak mieć Planer na telefonie<small>Ikona na ekranie, działa bez internetu</small></button>
           <button type="button" class="menu-item" data-sheet="export">💾 Zapisz kopię zapasową<small>Plik ze wszystkimi zadaniami i listami</small></button>
           <button type="button" class="menu-item" data-sheet="import">📂 Wczytaj kopię zapasową</button>
@@ -117,12 +118,35 @@ const App = (() => {
         </div>
         <p class="muted small">Dane są zapisywane tylko na tym urządzeniu, w tej przeglądarce.</p>`,
       onAction(action) {
+        if (action === 'theme') themeSheet();
         if (action === 'install') installSheet();
         if (action === 'export') { exportBackup(); closeSheet(); }
         if (action === 'import') { closeSheet(); $import.click(); }
         if (action === 'reset' && confirm('Na pewno usunąć wszystkie zadania i listy? Tego nie da się cofnąć.')) {
           Store.reset(); closeSheet(); navigate('#/dzien'); toast('Usunięto wszystkie dane');
         }
+      },
+    });
+  }
+
+  /** Wybór działa od razu, więc nie ma tu przycisku „Zapisz”. */
+  function themeSheet() {
+    const now = Theme.current();
+    sheet({
+      title: 'Wygląd',
+      html: `
+        <p class="sheet-label" id="modeLabel">Tryb</p>
+        <div class="view-tabs modes" role="group" aria-labelledby="modeLabel">
+          ${Theme.MODES.map(m => `<button type="button" data-sheet="mode" data-id="${m.id}" aria-pressed="${m.id === now.mode}">${m.name}</button>`).join('')}
+        </div>
+        <p class="sheet-label" id="colorLabel">Kolor</p>
+        <div class="swatches" role="group" aria-labelledby="colorLabel">
+          ${Theme.COLORS.map(c => `<button type="button" class="swatch" data-sheet="color" data-id="${c.id}" aria-pressed="${c.id === now.color}">
+            <span style="background:${c.dot}" aria-hidden="true"></span>${c.name}</button>`).join('')}
+        </div>`,
+      onAction(action, btn) {
+        Theme.set({ [action]: btn.dataset.id });
+        btn.parentElement.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === btn));
       },
     });
   }

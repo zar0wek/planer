@@ -60,7 +60,7 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
   Dni można dodawać i usuwać (punkty usuniętego dnia trafiają do „Pomysłów”), data pierwszego dnia jest opcjonalna.
   Punkt ma też notatkę; w edycji przenosi się go do innego dnia
 
-**Ogólne:** motyw w pastelowym różu (kolory w zmiennych CSS na początku `style.css`), tryb ciemny, kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
+**Ogólne:** wygląd do wyboru w **⋯ → Wygląd**: 6 kolorów (domyślnie pastelowy róż) i tryb jasny / ciemny / jak telefon, zapamiętywane na urządzeniu; kopia zapasowa JSON (eksport/import), działanie offline (PWA), skrót `N` – nowa pozycja.
 
 ## Architektura
 
@@ -71,6 +71,7 @@ manifest.webmanifest  dane do instalacji jako aplikacja (nazwa, ikony, kolory)
 sw.js                 service worker: pamięć podręczna plików → działa bez internetu
 icons/                ikony aplikacji (SVG + PNG dla iPhone/Android)
 js/
+  theme.js            wybór koloru i trybu jasny/ciemny (wczytywany pierwszy; nowy kolor = wpis tutaj + zmienne w style.css)
   utils.js            daty (zawsze lokalne RRRR-MM-DD), escapowanie HTML, liczba mnoga
   parse.js            „inteligentne” wpisywanie: godzina w zadaniu, ilość w produkcie, dział sklepu
   store.js            STAN + ZAPIS: jedyne miejsce, które zmienia dane (localStorage)
