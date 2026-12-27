@@ -39,6 +39,9 @@ którą ustawia GitHub Pages. Po dodaniu lub usunięciu pliku zaktualizuj też l
 - harmonogram (zadania z godziną) i zadania bez godziny, oznaczenia „Teraz” (zadanie w toku) i „Następne”, pasek postępu
 - zaległe zadania z poprzednich dni → „Przenieś na dziś”, „Przenieś niezrobione na jutro”
 - edycja: nazwa, dzień, godzina, notatka; usuwanie z opcją **Cofnij**
+- **import kalendarza** (⋯ → Importuj kalendarz): pliki `.ics` z Google, Apple, Outlooka albo ZIP z Google; wybór okresu od–do,
+  podgląd z odznaczaniem. Wydarzenia cykliczne i kilkudniowe stają się osobnymi zadaniami, miejsce i opis trafiają do notatki,
+  przeszłe są od razu zrobione, a ponowny import pomija to, co już jest (przesunięte pokazuje jako „Zmienione”)
 
 **Listy**
 - cztery rodzaje list: *Zakupy* (z działami sklepu), *Pakowanie* (z kategoriami i szablonem), *Plan wyjazdu* (podzielony na dni) i *Zwykła lista*
@@ -78,6 +81,8 @@ js/
   views/day.js        widok Dzień
   views/trip.js       treść planu wyjazdu (dni, punkty, pomysły); używa jej views/lists.js
   views/lists.js      widok Listy (przegląd + szczegóły listy)
+  ics.js              czytanie plików .ics i ZIP: strefy czasowe, powtarzanie, wyjątki
+  import.js           okno importu kalendarza (okres, podgląd, wybór)
   app.js              router (#/dzien/2026-12-24, #/listy/<id>, #/listy/<id>/tydzien), zdarzenia, okna, toasty, PWA
 ```
 
@@ -97,7 +102,8 @@ Nowa sekcja (np. „Notatki”, „Tydzień”) = nowy plik w `js/views/` + jedn
 ```js
 {
   version: 1,
-  tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt }],
+  tasks:  [{ id, title, date: '2026-12-21', time: '08:00' | '', endTime: '16:00' | '', note, done, createdAt, doneAt,
+             src? }],  // src: identyfikator wydarzenia z importu kalendarza
   lists:  [{ id, name, kind: 'shopping' | 'packing' | 'trip' | 'checklist', createdAt,
              meals: ['Spaghetti', '', …],   // plan tygodnia: 7 tekstów, 0 = poniedziałek
              items: [{ id, name, qty, category, day: 0..6 | null, done, addedAt, doneAt }],

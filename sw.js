@@ -7,10 +7,10 @@
  * telefon pobiera nowego service workera, a aplikacja sama się przeładowuje (app.js).
  * Po dodaniu lub usunięciu pliku zaktualizuj też listę ASSETS.
  */
-const CACHE = 'planer-v9';
+const CACHE = 'planer-v10';
 const ASSETS = [
   './', './index.html', './style.css', './manifest.webmanifest',
-  './js/theme.js', './js/utils.js', './js/parse.js', './js/store.js', './js/views/day.js', './js/views/trip.js', './js/views/lists.js', './js/app.js',
+  './js/theme.js', './js/utils.js', './js/parse.js', './js/store.js', './js/views/day.js', './js/views/trip.js', './js/views/lists.js', './js/ics.js', './js/import.js', './js/app.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 

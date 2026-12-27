@@ -111,6 +111,7 @@ const App = (() => {
       html: `
         <div class="menu-list">
           <button type="button" class="menu-item" data-sheet="theme">🎨 Wygląd<small>Kolor oraz tryb jasny lub ciemny</small></button>
+          <button type="button" class="menu-item" data-sheet="calendar">📅 Importuj kalendarz<small>Z Google, Apple, Outlooka (plik .ics)</small></button>
           <button type="button" class="menu-item" data-sheet="install">📱 Jak mieć Planer na telefonie<small>Ikona na ekranie, działa bez internetu</small></button>
           <button type="button" class="menu-item" data-sheet="export">💾 Zapisz kopię zapasową<small>Plik ze wszystkimi zadaniami i listami</small></button>
           <button type="button" class="menu-item" data-sheet="import">📂 Wczytaj kopię zapasową</button>
@@ -119,6 +120,7 @@ const App = (() => {
         <p class="muted small">Dane są zapisywane tylko na tym urządzeniu, w tej przeglądarce.</p>`,
       onAction(action) {
         if (action === 'theme') themeSheet();
+        if (action === 'calendar') CalendarImport.open();
         if (action === 'install') installSheet();
         if (action === 'export') { exportBackup(); closeSheet(); }
         if (action === 'import') { closeSheet(); $import.click(); }

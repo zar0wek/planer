@@ -60,6 +60,7 @@ const Store = (() => {
           time: HM.test(t.time) ? t.time : '',
           endTime: HM.test(t.time) && HM.test(t.endTime) && t.endTime !== t.time ? t.endTime : '',
           note: str(t.note), done: !!t.done,
+          ...(t.src ? { src: String(t.src) } : {}), // identyfikator wydarzenia z importu kalendarza
           createdAt: +t.createdAt || Date.now(), doneAt: t.doneAt || null,
         })),
       lists: raw.lists
@@ -235,6 +236,21 @@ const Store = (() => {
       state.tasks.push(t);
       commit();
       return t;
+    },
+    allTasks: () => state.tasks,
+    /**
+     * Zadania z importu kalendarza, w jednym zapisie. Pozycja z `id` aktualizuje termin i nazwę istniejącego zadania.
+     * Przeszłe są od razu zrobione, żeby nie zasypały zaległych.
+     */
+    importTasks(items) {
+      const today = U.today(), now = Date.now();
+      for (const { id, title, date, time, endTime, note, src } of items) {
+        const old = id && findTask(id);
+        if (old) { Object.assign(old, { title, date, time, endTime }); continue; }
+        const done = date < today;
+        state.tasks.push({ id: U.uid(), title, date, time, endTime, note, done, src, createdAt: now, doneAt: done ? now : null });
+      }
+      commit();
     },
     updateTask(id, patch) {
       const t = findTask(id);
