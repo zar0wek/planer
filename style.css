@@ -157,7 +157,7 @@ h1, h2, h3 { margin: 0; }
     left: 50%; right: auto; bottom: 18px; transform: translateX(-50%);
     padding: 6px; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 30px rgba(0, 0, 0, .08);
   }
-  .tabbar a { flex: 0 0 130px; flex-direction: row; justify-content: center; gap: 8px; padding: 10px 0; font-size: 14px; }
+  .tabbar a { flex: none; width: 130px; flex-direction: row; justify-content: center; gap: 8px; padding: 10px 0; font-size: 14px; }
   .tabbar a[aria-current="page"] { background: var(--accent-soft); }
   .tabbar svg { width: 20px; height: 20px; }
 }
